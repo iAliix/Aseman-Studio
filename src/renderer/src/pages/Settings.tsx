@@ -1,12 +1,13 @@
-import { Bell, Check, Keyboard, Monitor, Moon, PanelLeft, Sun } from 'lucide-react'
+import { Bell, Check, Keyboard, Languages, Monitor, Moon, PanelLeft, Sun } from 'lucide-react'
 import { RadioGroup, Switch } from 'radix-ui'
 import { PageHeader } from '@/components/shared'
 import { accents, type Preferences } from '@/lib/preferences'
+import { changeLanguage, languages, useLocale, type Language } from '@/lib/localization'
 
 const appearances = [
-  { value: 'dark', label: 'Dark', icon: Moon },
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'system', label: 'System', icon: Monitor }
+  { value: 'dark', label: 'dark', icon: Moon },
+  { value: 'light', label: 'light', icon: Sun },
+  { value: 'system', label: 'system', icon: Monitor }
 ] as const
 export function Settings({
   prefs,
@@ -17,20 +18,21 @@ export function Settings({
   update: (next: Partial<Preferences>) => void
   shortcut: string
 }): React.JSX.Element {
+  const { t, language } = useLocale()
   return (
     <div className="page settings-page">
-      <PageHeader title="Settings" description="Personalize how Aseman Studio looks and behaves." />
+      <PageHeader title={t('settings')} description={t('settingsDescription')} />
       <section className="surface settings-section">
         <header className="settings-heading">
           <Monitor size={18} />
           <div>
-            <h2>Appearance</h2>
-            <p>Choose a theme, accent, and spacing for this device.</p>
+            <h2>{t('appearance')}</h2>
+            <p>{t('appearanceDescription')}</p>
           </div>
         </header>
         <RadioGroup.Root
           className="appearance-grid"
-          aria-label="Appearance"
+          aria-label={t('appearance')}
           value={prefs.appearance}
           onValueChange={(appearance) =>
             update({ appearance: appearance as Preferences['appearance'] })
@@ -40,7 +42,7 @@ export function Settings({
             <RadioGroup.Item
               key={value}
               value={value}
-              aria-label={`${label} appearance`}
+              aria-label={t('themeOption', { name: t(label) })}
               className="appearance-option"
             >
               <span className={`theme-preview theme-preview-${value}`} aria-hidden="true">
@@ -53,7 +55,7 @@ export function Settings({
               </span>
               <span className="appearance-caption">
                 <Icon size={15} />
-                {label}
+                {t(label)}
                 <RadioGroup.Indicator>
                   <Check size={14} />
                 </RadioGroup.Indicator>
@@ -63,22 +65,22 @@ export function Settings({
         </RadioGroup.Root>
         <div className="settings-row">
           <div>
-            <strong>Accent color</strong>
-            <small>Used for selected controls and chart highlights.</small>
+            <strong>{t('accentColor')}</strong>
+            <small>{t('accentDescription')}</small>
           </div>
           <RadioGroup.Root
             className="accent-options"
-            aria-label="Accent color"
+            aria-label={t('accentColor')}
             value={prefs.accent}
             onValueChange={(accent) => update({ accent: accent as Preferences['accent'] })}
           >
-            {accents.map(({ value, label }) => (
+            {accents.map((value) => (
               <RadioGroup.Item
                 key={value}
                 value={value}
                 className={`accent-option accent-${value}`}
-                aria-label={`${label} accent`}
-                title={label}
+                aria-label={t('accentOption', { name: t(value) })}
+                title={t(value)}
               >
                 <RadioGroup.Indicator>
                   <Check size={14} />
@@ -89,27 +91,27 @@ export function Settings({
         </div>
         <div className="settings-row">
           <div>
-            <strong>Interface density</strong>
-            <small>Adjust the spacing in tables and lists.</small>
+            <strong>{t('density')}</strong>
+            <small>{t('densityDescription')}</small>
           </div>
           <RadioGroup.Root
             className="density-options"
-            aria-label="Interface density"
+            aria-label={t('density')}
             value={prefs.density}
             onValueChange={(density) => update({ density: density as Preferences['density'] })}
           >
-            <RadioGroup.Item value="comfortable">Comfortable</RadioGroup.Item>
-            <RadioGroup.Item value="compact">Compact</RadioGroup.Item>
+            <RadioGroup.Item value="comfortable">{t('comfortable')}</RadioGroup.Item>
+            <RadioGroup.Item value="compact">{t('compact')}</RadioGroup.Item>
           </RadioGroup.Root>
         </div>
         <div className="settings-row">
           <div>
-            <strong>Collapse sidebar</strong>
-            <small>Show navigation icons only.</small>
+            <strong>{t('collapseSidebar')}</strong>
+            <small>{t('sidebarDescription')}</small>
           </div>
           <Switch.Root
             className="switch"
-            aria-label="Collapse sidebar"
+            aria-label={t('collapseSidebar')}
             checked={prefs.collapsed}
             onCheckedChange={(collapsed) => update({ collapsed })}
           >
@@ -118,21 +120,47 @@ export function Settings({
         </div>
       </section>
       <section className="surface settings-section">
+        <header className="settings-heading language-settings">
+          <Languages size={18} />
+          <div>
+            <h2>{t('language')}</h2>
+            <p>{t('languageDescription')}</p>
+          </div>
+          <RadioGroup.Root
+            className="density-options language-options"
+            value={language}
+            aria-label={t('language')}
+            onValueChange={(value) => changeLanguage(value as Language)}
+          >
+            {languages.map(({ value, label }) => (
+              <RadioGroup.Item
+                key={value}
+                value={value}
+                lang={value}
+                dir={value === 'fa' ? 'rtl' : 'ltr'}
+              >
+                {label}
+              </RadioGroup.Item>
+            ))}
+          </RadioGroup.Root>
+        </header>
+      </section>
+      <section className="surface settings-section">
         <header className="settings-heading">
           <Bell size={18} />
           <div>
-            <h2>Notifications</h2>
-            <p>Choose what appears in your notification center.</p>
+            <h2>{t('notifications')}</h2>
+            <p>{t('notificationSettings')}</p>
           </div>
         </header>
         <div className="settings-row">
           <div>
-            <strong>Follow-up reminders</strong>
-            <small>Show customer follow-ups that are due.</small>
+            <strong>{t('followUpReminders')}</strong>
+            <small>{t('followUpRemindersDescription')}</small>
           </div>
           <Switch.Root
             className="switch"
-            aria-label="Follow-up reminders"
+            aria-label={t('followUpReminders')}
             checked={prefs.notifications}
             onCheckedChange={(notifications) => update({ notifications })}
           >
@@ -141,12 +169,12 @@ export function Settings({
         </div>
         <div className="settings-row">
           <div>
-            <strong>Intelligence alerts</strong>
-            <small>Show conversations that need attention.</small>
+            <strong>{t('intelligenceAlerts')}</strong>
+            <small>{t('intelligenceAlertsDescription')}</small>
           </div>
           <Switch.Root
             className="switch"
-            aria-label="Intelligence alerts"
+            aria-label={t('intelligenceAlerts')}
             checked={prefs.insightNotifications}
             onCheckedChange={(insightNotifications) => update({ insightNotifications })}
           >
@@ -158,26 +186,26 @@ export function Settings({
         <header className="settings-heading">
           <Keyboard size={18} />
           <div>
-            <h2>Keyboard shortcuts</h2>
-            <p>Move through the workspace from your keyboard.</p>
+            <h2>{t('shortcuts')}</h2>
+            <p>{t('shortcutsDescription')}</p>
           </div>
         </header>
         <div className="settings-row">
-          <strong>Open command palette</strong>
+          <strong>{t('openCommand')}</strong>
           <kbd>{shortcut} K</kbd>
         </div>
         <div className="settings-row">
           <strong>
-            <PanelLeft size={14} /> Toggle sidebar
+            <PanelLeft className="mirror-rtl" size={14} /> {t('toggleSidebar')}
           </strong>
           <kbd>{shortcut} J</kbd>
         </div>
         <div className="settings-row">
-          <strong>Navigate to a workspace view</strong>
+          <strong>{t('navigateWorkspace')}</strong>
           <kbd>{shortcut} 1–7</kbd>
         </div>
         <div className="settings-row">
-          <strong>Close the open panel or menu</strong>
+          <strong>{t('closePanel')}</strong>
           <kbd>Esc</kbd>
         </div>
       </section>

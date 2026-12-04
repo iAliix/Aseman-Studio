@@ -1,3 +1,12 @@
+import {
+  persianAnalyses,
+  persianCustomers,
+  persianInsights,
+  persianSubjects,
+  persianTasks
+} from './demo.fa'
+import type { Language } from './localization'
+
 export type Page =
   'overview' | 'customers' | 'conversations' | 'calls' | 'intelligence' | 'analytics' | 'settings'
 export type Tone = 'violet' | 'teal' | 'blue' | 'amber' | 'rose'
@@ -119,6 +128,19 @@ export const customers: Customer[] = [
 
 export type Sentiment = 'Positive' | 'Neutral' | 'Needs attention'
 export type CallStatus = 'Completed' | 'Missed' | 'Voicemail'
+
+export const statusLabels = {
+  Active: 'active',
+  Completed: 'completed',
+  Positive: 'positive',
+  'At risk': 'atRisk',
+  'Needs attention': 'needsAttention',
+  Missed: 'missed',
+  'In onboarding': 'inOnboarding',
+  Voicemail: 'voicemail',
+  Neutral: 'neutral',
+  Prospect: 'prospect'
+} as const
 
 export interface Call {
   id: string
@@ -373,10 +395,57 @@ export const tasks = [
   { id: 'access', title: 'Share the team access guide', company: 'Meridian Health', due: 'May 21' }
 ]
 
-export function formatDuration(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+export function displayCustomer(customer: Customer, language: Language): Customer {
+  return language === 'fa' ? { ...customer, ...persianCustomers[customer.id] } : customer
+}
+
+export function displayCall(call: Call, language: Language): Call {
+  if (language === 'en') return call
+  const analysis = persianAnalyses[call.id]
+  return {
+    ...call,
+    customer: displayCustomer(call.customer, language),
+    subject: persianSubjects[call.id] ?? call.subject,
+    analysis:
+      call.analysis && analysis
+        ? {
+            ...call.analysis,
+            summary: analysis.summary,
+            action: analysis.action,
+            transcript: call.analysis.transcript.map((line) => ({
+              ...line,
+              text: analysis.lines[line.at] ?? line.text
+            }))
+          }
+        : call.analysis
+  }
+}
+
+export function displayInsight(
+  insight: (typeof insights)[number],
+  language: Language
+): (typeof insights)[number] {
+  return language === 'fa' ? { ...insight, ...persianInsights[insight.id] } : insight
+}
+
+export function displayTask(
+  task: (typeof tasks)[number],
+  language: Language
+): (typeof tasks)[number] {
+  return language === 'fa' ? { ...task, ...persianTasks[task.id] } : task
+}
+
+export function normalizeSearch(value: string): string {
+  return value
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/\p{M}|\u200c|\u200d|\u0640/gu, '')
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) & 0x0f))
+    .trim()
 }
 
 export function includesQuery(query: string, ...fields: string[]): boolean {
-  return fields.join(' ').toLowerCase().includes(query.trim().toLowerCase())
+  return normalizeSearch(fields.join(' ')).includes(normalizeSearch(query))
 }

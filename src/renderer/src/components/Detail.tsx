@@ -20,7 +20,15 @@ import { toast } from 'sonner'
 import { Avatar, DirectionIcon, EmptyState, Status } from './shared'
 import { Button } from './ui/button'
 import { Tip } from './ui/overlays'
-import { calls, formatDuration, type Call, type Customer } from '@/lib/demo'
+import {
+  calls,
+  displayCall,
+  displayCustomer,
+  statusLabels,
+  type Call,
+  type Customer
+} from '@/lib/demo'
+import { formatDemoDay, formatDemoTime, formatDuration, useLocale } from '@/lib/localization'
 
 export type DetailSelection =
   { kind: 'call'; call: Call; fromCustomer?: Customer } | { kind: 'customer'; customer: Customer }
@@ -39,6 +47,7 @@ function Playback({
   time: number
   seek: (time: number) => void
 }): React.JSX.Element {
+  const { t, language } = useLocale()
   const [playing, setPlaying] = useState(false)
 
   useEffect(() => {
@@ -55,15 +64,15 @@ function Playback({
     <div className="playback">
       <div className="playback-heading">
         <span>
-          <Headphones size={15} /> Recording
+          <Headphones size={15} /> {t('recording')}
         </span>
-        <small>Playback simulation</small>
+        <small>{t('simulatedPlayback')}</small>
       </div>
       <div className="playback-controls">
         <Button
           variant="default"
           size="icon"
-          aria-label={playing ? 'Pause simulated recording' : 'Play simulated recording'}
+          aria-label={t(playing ? 'pauseRecording' : 'playRecording')}
           onClick={() => {
             if (!playing && time === duration) seek(0)
             setPlaying(!playing)
@@ -75,7 +84,7 @@ function Playback({
             <Play size={15} fill="currentColor" />
           )}
         </Button>
-        <div className="waveform">
+        <div className="waveform" dir="ltr">
           <div aria-hidden="true">
             {waveform.map((height, index) => (
               <i
@@ -91,14 +100,17 @@ function Playback({
             max={duration}
             value={time}
             onChange={(event) => seek(Number(event.target.value))}
-            aria-label="Recording position"
-            aria-valuetext={`${formatDuration(time)} of ${formatDuration(duration)}`}
+            aria-label={t('recordingPosition')}
+            aria-valuetext={t('durationPosition', {
+              time: formatDuration(time, language),
+              total: formatDuration(duration, language)
+            })}
           />
         </div>
       </div>
-      <div className="waveform-time">
-        <span>{formatDuration(time)}</span>
-        <span>{formatDuration(duration)}</span>
+      <div className="waveform-time" dir="ltr">
+        <span>{formatDuration(time, language)}</span>
+        <span>{formatDuration(duration, language)}</span>
       </div>
     </div>
   )
@@ -111,68 +123,70 @@ function CallDetail({
   call: Call
   showCustomer: (customer: Customer) => void
 }): React.JSX.Element {
+  const { t, language } = useLocale()
   const [time, setTime] = useState(0)
   const [tab, setTab] = useState('summary')
-  const customer = call.customer
-  const analysis = call.analysis
+  const display = displayCall(call, language)
+  const { customer, analysis } = display
   const currentLine = analysis?.transcript.findLast((line) => line.at <= time)
 
   return (
     <>
       <div className="detail-scroll">
         <div className="detail-intro">
-          <button className="contact-link" onClick={() => showCustomer(customer)}>
+          <button className="contact-link" onClick={() => showCustomer(call.customer)}>
             <Avatar name={customer.name} tone={customer.tone} size="large" />
             <span>
               <strong>{customer.name}</strong>
               <small>{customer.company}</small>
             </span>
-            <ArrowUpRight size={14} />
+            <ArrowUpRight className="mirror-rtl" size={14} />
           </button>
-          <h2>{call.subject}</h2>
+          <h2>{display.subject}</h2>
           <p>
-            {call.day} · {call.time} <Status>{call.status}</Status>
+            {formatDemoDay(call.day, language)} · {formatDemoTime(call.time, language)}{' '}
+            <Status>{call.status}</Status>
           </p>
         </div>
         {call.recording && <Playback duration={call.duration} time={time} seek={setTime} />}
         <Tabs.Root value={tab} onValueChange={setTab}>
-          <Tabs.List className="record-tabs detail-tabs" aria-label="Conversation details">
-            <Tabs.Trigger value="summary">Analysis</Tabs.Trigger>
+          <Tabs.List className="record-tabs detail-tabs" aria-label={t('conversationDetails')}>
+            <Tabs.Trigger value="summary">{t('analysis')}</Tabs.Trigger>
             <Tabs.Trigger value="transcript">
-              {call.channel === 'Email' ? 'Message' : 'Transcript'}
+              {t(call.channel === 'Email' ? 'message' : 'transcript')}
             </Tabs.Trigger>
-            <Tabs.Trigger value="timeline">Timeline</Tabs.Trigger>
+            <Tabs.Trigger value="timeline">{t('timeline')}</Tabs.Trigger>
           </Tabs.List>
           <Tabs.Content value="summary" className="detail-tab-content">
             {analysis ? (
               <>
                 <div className="detail-section">
                   <div className="detail-section-title">
-                    <h3>Summary</h3>
+                    <h3>{t('summary')}</h3>
                     <span className="sample-label">
-                      <AudioLines size={13} /> Sample AI analysis
+                      <AudioLines size={13} /> {t('sampleAI')}
                     </span>
                   </div>
                   <p>{analysis.summary}</p>
                 </div>
                 <div className="detail-section sentiment-section">
-                  <h3>Customer sentiment</h3>
+                  <h3>{t('customerSentiment')}</h3>
                   <Status>{analysis.sentiment}</Status>
                 </div>
                 <div className="detail-section">
-                  <h3>Action item</h3>
+                  <h3>{t('actionItem')}</h3>
                   <div className="action-item">
                     <CheckCircle2 size={16} />
                     <p>{analysis.action}</p>
-                    <Tip label="Copy action item">
+                    <Tip label={t('copyAction')}>
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label="Copy action item"
+                        aria-label={t('copyAction')}
                         onClick={() =>
                           void navigator.clipboard.writeText(analysis.action).then(
-                            () => toast.success('Action item copied'),
-                            () => toast.error('Couldn’t copy action item')
+                            () => toast.success(t('actionCopied')),
+                            () => toast.error(t('actionCopyFailed'))
                           )
                         }
                       >
@@ -182,21 +196,21 @@ function CallDetail({
                   </div>
                 </div>
                 <div className="detail-section">
-                  <h3>Follow-up recommendation</h3>
+                  <h3>{t('followUpRecommendation')}</h3>
                   <p>
                     {analysis.sentiment === 'Needs attention'
-                      ? 'Share an update on the investigation with the customer before the next team review.'
+                      ? t('riskRecommendation')
                       : analysis.sentiment === 'Neutral'
-                        ? 'Give the customer time to review the terms, then check whether finance has any questions.'
-                        : 'Confirm the next step by email so the customer can share it with their team.'}
+                        ? t('neutralRecommendation')
+                        : t('positiveRecommendation')}
                   </p>
                 </div>
               </>
             ) : (
               <EmptyState
                 icon={AudioLines}
-                title="No sample analysis"
-                description="This conversation has no prepared summary or follow-up."
+                title={t('noAnalysis')}
+                description={t('noAnalysisDescription')}
               />
             )}
           </Tabs.Content>
@@ -212,14 +226,15 @@ function CallDetail({
                     {call.recording && (
                       <button
                         className="timestamp"
+                        dir="ltr"
                         onClick={() => setTime(line.at)}
-                        aria-label={`Seek to ${formatDuration(line.at)}`}
+                        aria-label={t('seek', { time: formatDuration(line.at, language) })}
                       >
-                        {formatDuration(line.at)}
+                        {formatDuration(line.at, language)}
                       </button>
                     )}
                     <div>
-                      <strong>{line.speaker === 'agent' ? 'Alex Morgan' : customer.name}</strong>
+                      <strong>{line.speaker === 'agent' ? t('agent') : customer.name}</strong>
                       <p>{line.text}</p>
                     </div>
                   </div>
@@ -228,8 +243,8 @@ function CallDetail({
             ) : (
               <EmptyState
                 icon={Headphones}
-                title="No transcript available"
-                description="A sample transcript isn’t available for this conversation."
+                title={t('noTranscript')}
+                description={t('noTranscriptDescription')}
               />
             )}
           </Tabs.Content>
@@ -241,10 +256,18 @@ function CallDetail({
                 </span>
                 <div>
                   <strong>
-                    {call.channel === 'Email' ? 'Email received' : `${call.direction} call`}
+                    {t(
+                      call.channel === 'Email'
+                        ? call.direction === 'Outgoing'
+                          ? 'emailSent'
+                          : 'emailReceived'
+                        : call.direction === 'Incoming'
+                          ? 'incomingCall'
+                          : 'outgoingCall'
+                    )}
                   </strong>
                   <small>
-                    {call.day} · {call.time}
+                    {formatDemoDay(call.day, language)} · {formatDemoTime(call.time, language)}
                   </small>
                 </div>
               </li>
@@ -253,11 +276,11 @@ function CallDetail({
                   <Clock3 size={14} />
                 </span>
                 <div>
-                  <strong>{call.status}</strong>
+                  <strong>{t(statusLabels[call.status])}</strong>
                   <small>
                     {call.duration
-                      ? `${formatDuration(call.duration)} elapsed`
-                      : 'No call duration'}
+                      ? t('elapsed', { time: formatDuration(call.duration, language) })
+                      : t('noDuration')}
                   </small>
                 </div>
               </li>
@@ -267,8 +290,8 @@ function CallDetail({
                     <AudioLines size={14} />
                   </span>
                   <div>
-                    <strong>Sample analysis available</strong>
-                    <small>Summary, sentiment, and follow-up</small>
+                    <strong>{t('sampleAnalysisAvailable')}</strong>
+                    <small>{t('analysisContents')}</small>
                   </div>
                 </li>
               )}
@@ -287,47 +310,49 @@ function CustomerDetail({
   customer: Customer
   openCall: (call: Call) => void
 }): React.JSX.Element {
+  const { t, language } = useLocale()
+  const display = displayCustomer(customer, language)
   const history = calls.filter((call) => call.customer.id === customer.id)
   return (
     <div className="detail-scroll">
       <div className="detail-intro customer-intro">
-        <Avatar name={customer.name} tone={customer.tone} size="large" />
-        <h2>{customer.name}</h2>
+        <Avatar name={display.name} tone={customer.tone} size="large" />
+        <h2>{display.name}</h2>
         <p>
-          {customer.role} <Status>{customer.status}</Status>
+          {display.role} <Status>{customer.status}</Status>
         </p>
       </div>
       <div className="contact-facts">
         <div>
           <Building2 size={15} />
-          <span>Company</span>
-          <strong>{customer.company}</strong>
+          <span>{t('company')}</span>
+          <strong>{display.company}</strong>
         </div>
         <div>
           <Mail size={15} />
-          <span>Email</span>
+          <span>{t('email')}</span>
           <button
             className="copy-link"
             title={customer.email}
             onClick={() =>
               void navigator.clipboard.writeText(customer.email).then(
-                () => toast.success('Email address copied'),
-                () => toast.error('Couldn’t copy email address')
+                () => toast.success(t('emailCopied')),
+                () => toast.error(t('emailCopyFailed'))
               )
             }
           >
-            {customer.email}
+            <bdi dir="ltr">{customer.email}</bdi>
             <Copy size={13} />
           </button>
         </div>
         <div>
           <Clock3 size={15} />
-          <span>Last contact</span>
-          <strong>{customer.lastContact}, 2026</strong>
+          <span>{t('lastContact')}</span>
+          <strong>{formatDemoDay(customer.lastContact, language, true)}</strong>
         </div>
       </div>
       <section className="customer-history">
-        <h3>Recent communication</h3>
+        <h3>{t('recentCommunication')}</h3>
         {history.length ? (
           history.map((call) => (
             <button key={call.id} onClick={() => openCall(call)} className="history-row">
@@ -335,19 +360,19 @@ function CustomerDetail({
                 <DirectionIcon call={call} />
               </span>
               <span>
-                <strong>{call.subject}</strong>
+                <strong>{displayCall(call, language).subject}</strong>
                 <small>
-                  {call.day} · {call.time}
+                  {formatDemoDay(call.day, language)} · {formatDemoTime(call.time, language)}
                 </small>
               </span>
-              <ArrowUpRight size={14} />
+              <ArrowUpRight className="mirror-rtl" size={14} />
             </button>
           ))
         ) : (
           <EmptyState
             icon={Mail}
-            title="No recent communication"
-            description="This contact has no conversations in the sample history."
+            title={t('noCommunication')}
+            description={t('noCommunicationDescription')}
           />
         )}
       </section>
@@ -364,24 +389,29 @@ export function Detail({
   close: () => void
   change: (selection: DetailSelection) => void
 }): React.JSX.Element {
+  const { t, direction } = useLocale()
   const reduce = useReducedMotion()
-  const closeRef = useRef<HTMLButtonElement>(null)
-  const title =
+  const offset = direction === 'rtl' ? -16 : 16
+  const panelRef = useRef<HTMLElement>(null)
+  const title = t(
     selection.kind === 'call'
       ? selection.call.channel === 'Email'
-        ? 'Email details'
-        : 'Call details'
-      : 'Customer details'
+        ? 'emailDetails'
+        : 'callDetails'
+      : 'customerDetails'
+  )
 
-  useEffect(() => closeRef.current?.focus({ preventScroll: true }), [])
+  useEffect(() => panelRef.current?.focus({ preventScroll: true }), [])
 
   return (
     <motion.aside
+      ref={panelRef}
+      tabIndex={-1}
       className="detail-panel"
       aria-label={title}
-      initial={reduce ? false : { opacity: 0, x: 16 }}
+      initial={reduce ? false : { opacity: 0, x: offset }}
       animate={{ opacity: 1, x: 0 }}
-      exit={reduce ? { opacity: 0 } : { opacity: 0, x: 16 }}
+      exit={reduce ? { opacity: 0 } : { opacity: 0, x: offset }}
       transition={{ duration: reduce ? 0 : 0.18, ease: [0.2, 0.7, 0.2, 1] }}
     >
       <div className="detail-chrome">
@@ -389,24 +419,23 @@ export function Detail({
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Back to customer"
+            aria-label={t('backToCustomer')}
             onClick={() =>
               selection.fromCustomer &&
               change({ kind: 'customer', customer: selection.fromCustomer })
             }
           >
-            <ArrowLeft size={16} />
+            <ArrowLeft className="mirror-rtl" size={16} />
           </Button>
         )}
         <strong>{title}</strong>
-        {selection.kind === 'call' && <span>{selection.call.id.toUpperCase()}</span>}
-        <Tip label="Close details (Esc)">
+        {selection.kind === 'call' && <bdi dir="ltr">{selection.call.id.toUpperCase()}</bdi>}
+        <Tip label={t('closeDetailsShortcut')}>
           <Button
-            ref={closeRef}
             variant="ghost"
             size="icon"
             className="details-close"
-            aria-label="Close details"
+            aria-label={t('closeDetails')}
             onClick={close}
           >
             <X size={17} />

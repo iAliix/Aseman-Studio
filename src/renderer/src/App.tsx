@@ -11,6 +11,7 @@ import {
   ChevronsUpDown,
   CircleHelp,
   CornerDownLeft,
+  Languages,
   LayoutGrid,
   Mail,
   MessageSquareText,
@@ -24,14 +25,33 @@ import {
   UsersRound
 } from 'lucide-react'
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
-import { Popover, Tooltip } from 'radix-ui'
-import { Command } from 'cmdk'
+import { Direction, Popover, Tooltip } from 'radix-ui'
+import { Command, defaultFilter } from 'cmdk'
 import { Toaster, toast } from 'sonner'
 import { Avatar, BrandMark, EmptyState } from '@/components/shared'
 import { Detail, type DetailSelection } from '@/components/Detail'
 import { Button } from '@/components/ui/button'
-import { Menu, MenuItem, MenuLabel, Modal, PanelPopover, Tip } from '@/components/ui/overlays'
-import { calls, customers, tasks, type Call, type Page } from '@/lib/demo'
+import {
+  ChoiceMenu,
+  Menu,
+  MenuItem,
+  MenuLabel,
+  Modal,
+  PanelPopover,
+  Tip
+} from '@/components/ui/overlays'
+import {
+  calls,
+  customers,
+  displayCall,
+  displayCustomer,
+  displayTask,
+  normalizeSearch,
+  tasks,
+  type Call,
+  type Page
+} from '@/lib/demo'
+import { changeLanguage, languages, useLocale } from '@/lib/localization'
 import { usePreferences, useStoredState } from '@/lib/preferences'
 
 const Overview = lazy(() =>
@@ -51,18 +71,30 @@ const Settings = lazy(() =>
 )
 
 const navigation = [
-  { id: 'overview', label: 'Overview', icon: LayoutGrid },
-  { id: 'customers', label: 'Customers', icon: UsersRound },
-  { id: 'conversations', label: 'Conversations', icon: MessageSquareText },
-  { id: 'calls', label: 'Calls', icon: Phone },
-  { id: 'intelligence', label: 'AI Intelligence', icon: AudioLines },
-  { id: 'analytics', label: 'Analytics', icon: ChartNoAxesCombined },
-  { id: 'settings', label: 'Settings', icon: Settings2 }
+  { id: 'overview', icon: LayoutGrid },
+  { id: 'customers', icon: UsersRound },
+  { id: 'conversations', icon: MessageSquareText },
+  { id: 'calls', icon: Phone },
+  { id: 'intelligence', icon: AudioLines },
+  { id: 'analytics', icon: ChartNoAxesCombined },
+  { id: 'settings', icon: Settings2 }
 ] as const
 
+const filterCommands: typeof defaultFilter = (value, search, keywords = []) => {
+  const query = normalizeSearch(search)
+  const title = normalizeSearch(value)
+  const aliases = keywords.map(normalizeSearch)
+  if (/\p{Script=Arabic}/u.test(query)) {
+    const fields = [title, ...aliases]
+    return query.split(/\s+/).every((word) => fields.some((field) => field.includes(word))) ? 1 : 0
+  }
+  return defaultFilter(title, query, aliases)
+}
+
 function PageSkeleton(): React.JSX.Element {
+  const { t } = useLocale()
   return (
-    <div className="page page-skeleton" role="status" aria-label="Loading view">
+    <div className="page page-skeleton" role="status" aria-label={t('loading')}>
       <div className="skeleton skeleton-title" />
       <div className="skeleton skeleton-line" />
       <div className="skeleton skeleton-band" />
@@ -75,6 +107,7 @@ function PageSkeleton(): React.JSX.Element {
 }
 
 function App(): React.JSX.Element {
+  const { t, language, direction } = useLocale()
   const [prefs, setPrefs, theme] = usePreferences()
   const [page, setPage] = useState<Page>('overview')
   const [selection, setSelection] = useState<DetailSelection | null>(null)
@@ -89,7 +122,7 @@ function App(): React.JSX.Element {
   const [returnFocus, setReturnFocus] = useState<HTMLElement | null>(null)
   const reduced = useReducedMotion()
   const shortcut = window.studio?.platform === 'darwin' ? '⌘' : 'Ctrl'
-  const label = navigation.find((entry) => entry.id === page)?.label
+  const label = t(page)
 
   function navigate(next: Page): void {
     setPage(next)
@@ -134,8 +167,8 @@ function App(): React.JSX.Element {
       ? [
           {
             id: 'permissions',
-            title: 'Follow-up due today',
-            text: 'Send Forma Labs the pilot permissions matrix.',
+            title: t('followUpDue'),
+            text: t('formaNotice'),
             call: calls[0],
             icon: Check
           }
@@ -145,8 +178,8 @@ function App(): React.JSX.Element {
       ? [
           {
             id: 'export-alert',
-            title: 'Conversation needs attention',
-            text: 'Kiteworks is waiting on a recording export update.',
+            title: t('riskNotice'),
+            text: t('kiteNotice'),
             call: calls[3],
             icon: Activity
           }
@@ -159,7 +192,9 @@ function App(): React.JSX.Element {
     function onKey(event: KeyboardEvent): void {
       if (event.defaultPrevented) return
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
-        const key = event.key.toLowerCase()
+        const key = /^(Key[A-Z]|Digit[1-7])$/.test(event.code)
+          ? event.code.slice(-1).toLowerCase()
+          : event.key.toLowerCase()
         if (key === 'k') {
           event.preventDefault()
           setCommandOpen((open) => !open)
@@ -188,15 +223,15 @@ function App(): React.JSX.Element {
   function navButton(entry: (typeof navigation)[number]): React.JSX.Element {
     const Icon = entry.icon
     return (
-      <Tip key={entry.id} label={entry.label} side="right" enabled={prefs.collapsed}>
+      <Tip key={entry.id} label={t(entry.id)} side="right" enabled={prefs.collapsed}>
         <button
           className="nav-item"
           aria-current={page === entry.id ? 'page' : undefined}
-          aria-label={entry.label}
+          aria-label={t(entry.id)}
           onClick={() => navigate(entry.id)}
         >
           <Icon size={17} />
-          <span>{entry.label}</span>
+          <span>{t(entry.id)}</span>
         </button>
       </Tip>
     )
@@ -206,8 +241,9 @@ function App(): React.JSX.Element {
     const toggleTask = (id: string): void => {
       const done = completed.includes(id)
       setCompleted(done ? completed.filter((item) => item !== id) : [...completed, id])
-      toast.success(done ? 'Follow-up reopened' : 'Follow-up completed', {
-        description: tasks.find((task) => task.id === id)?.title
+      const task = tasks.find((entry) => entry.id === id)
+      toast.success(t(done ? 'taskReopened' : 'taskComplete'), {
+        description: task && displayTask(task, language).title
       })
     }
     switch (page) {
@@ -248,324 +284,358 @@ function App(): React.JSX.Element {
 
   return (
     <MotionConfig reducedMotion="user">
-      <Tooltip.Provider delayDuration={420} skipDelayDuration={100}>
-        <div className="app-shell" data-collapsed={prefs.collapsed}>
-          <header className="titlebar">
-            <div className="titlebar-brand">
-              <BrandMark />
-              <span>Aseman Studio</span>
-            </div>
-            <div className="titlebar-content">
-              <div className="titlebar-location">
-                <span>Workspace</span>
-                <ChevronRight size={12} />
-                <strong>{label}</strong>
+      <Direction.Provider dir={direction}>
+        <Tooltip.Provider delayDuration={420} skipDelayDuration={100}>
+          <div className="app-shell" data-collapsed={prefs.collapsed}>
+            <header className="titlebar">
+              <div className="titlebar-brand">
+                <BrandMark />
+                <span>{t('brand')}</span>
               </div>
-              <button
-                id="workspace-search"
-                className="global-search"
-                onClick={() => commandChange(true)}
-                aria-label="Search workspace"
-              >
-                <Search size={15} />
-                <span>Search anything…</span>
-                <kbd>{shortcut} K</kbd>
-              </button>
-              <div className="titlebar-tools">
-                <PanelPopover
-                  trigger={
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="notification-trigger"
-                      aria-label={
-                        unread.length ? `Notifications, ${unread.length} unread` : 'Notifications'
-                      }
-                    >
-                      <Bell size={17} />
-                      {unread.length > 0 && <i />}
-                    </Button>
-                  }
+              <div className="titlebar-content">
+                <div className="titlebar-location">
+                  <span>{t('workspace')}</span>
+                  <ChevronRight className="mirror-rtl" size={12} />
+                  <strong>{label}</strong>
+                </div>
+                <button
+                  id="workspace-search"
+                  className="global-search"
+                  onClick={() => commandChange(true)}
+                  aria-label={t('searchWorkspace')}
                 >
-                  <div className="notification-heading">
-                    <strong>Notifications</strong>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={!unread.length}
-                      onClick={() =>
-                        setReadNotices([
-                          ...new Set([...readNotices, ...notices.map((notice) => notice.id)])
-                        ])
-                      }
-                    >
-                      Mark all read
-                    </Button>
-                  </div>
-                  {notices.length ? (
-                    notices.map(({ id, title, text, call, icon: Icon }) => (
-                      <Popover.Close key={id} asChild>
-                        <button
-                          className="notification-row"
-                          onClick={() => {
-                            if (!readNotices.includes(id)) setReadNotices([...readNotices, id])
-                            openCall(call, 'conversations')
-                          }}
-                        >
-                          <span className="notification-icon">
-                            <Icon size={15} />
-                          </span>
-                          <span>
-                            <strong>{title}</strong>
-                            <small>{text}</small>
-                          </span>
-                          {!readNotices.includes(id) && <i />}
-                        </button>
-                      </Popover.Close>
-                    ))
-                  ) : (
-                    <EmptyState
-                      icon={Bell}
-                      title="No notifications"
-                      description="Your workspace is up to date."
-                    />
-                  )}
-                </PanelPopover>
-              </div>
-            </div>
-          </header>
-
-          <div className="workbench">
-            <aside className="sidebar">
-              <Menu
-                align="start"
-                trigger={
-                  <button className="workspace-switch" aria-label="Workspace selector">
-                    <span className="workspace-mark">
-                      <BrandMark />
-                    </span>
-                    <span className="workspace-text">
-                      <strong>Aseman</strong>
-                      <small>Demo workspace</small>
-                    </span>
-                    <ChevronsUpDown className="switch-chevron" size={14} />
-                  </button>
-                }
-              >
-                <MenuLabel>Workspaces</MenuLabel>
-                <MenuItem onSelect={() => navigate('overview')}>
-                  <BrandMark className="menu-brand" /> Aseman Workspace{' '}
-                  <Check className="ml-auto" size={14} />
-                </MenuItem>
-                <MenuItem onSelect={() => navigate('settings')}>
-                  <Settings2 size={15} /> Workspace preferences
-                </MenuItem>
-                <MenuItem onSelect={() => setGuide(true)}>
-                  <CircleHelp size={15} /> About this workspace
-                </MenuItem>
-              </Menu>
-              <div className="sidebar-scroll">
-                <p className="nav-label">Workspace</p>
-                <nav aria-label="Workspace navigation">
-                  {navigation.slice(0, -1).map(navButton)}
-                </nav>
-              </div>
-              <div className="sidebar-bottom">
-                <nav aria-label="Preferences">{navButton(navigation[6])}</nav>
-                <Tip
-                  label={`${prefs.collapsed ? 'Expand' : 'Collapse'} sidebar (${shortcut}+J)`}
-                  side="right"
-                  enabled={prefs.collapsed}
-                >
-                  <button
-                    className="nav-item collapse-button"
-                    aria-label={prefs.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                    onClick={() => setPrefs({ collapsed: !prefs.collapsed })}
+                  <Search size={15} />
+                  <span>{t('searchAnything')}</span>
+                  <kbd>{shortcut} K</kbd>
+                </button>
+                <div className="titlebar-tools">
+                  <ChoiceMenu
+                    value={language}
+                    options={languages}
+                    onChange={changeLanguage}
+                    trigger={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t('language')}
+                        title={t('language')}
+                      >
+                        <Languages size={17} />
+                      </Button>
+                    }
+                  />
+                  <PanelPopover
+                    trigger={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="notification-trigger"
+                        aria-label={
+                          unread.length
+                            ? t('readCount', { count: unread.length })
+                            : t('notifications')
+                        }
+                      >
+                        <Bell size={17} />
+                        {unread.length > 0 && <i />}
+                      </Button>
+                    }
                   >
-                    {prefs.collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-                    <span>Collapse sidebar</span>
-                  </button>
-                </Tip>
+                    <div className="notification-heading">
+                      <strong>{t('notifications')}</strong>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={!unread.length}
+                        onClick={() =>
+                          setReadNotices([
+                            ...new Set([...readNotices, ...notices.map((notice) => notice.id)])
+                          ])
+                        }
+                      >
+                        {t('markAllRead')}
+                      </Button>
+                    </div>
+                    {notices.length ? (
+                      notices.map(({ id, title, text, call, icon: Icon }) => (
+                        <Popover.Close key={id} asChild>
+                          <button
+                            className="notification-row"
+                            onClick={() => {
+                              if (!readNotices.includes(id)) setReadNotices([...readNotices, id])
+                              openCall(call, 'conversations')
+                            }}
+                          >
+                            <span className="notification-icon">
+                              <Icon size={15} />
+                            </span>
+                            <span>
+                              <strong>{title}</strong>
+                              <small>{text}</small>
+                            </span>
+                            {!readNotices.includes(id) && <i />}
+                          </button>
+                        </Popover.Close>
+                      ))
+                    ) : (
+                      <EmptyState
+                        icon={Bell}
+                        title={t('noNotifications')}
+                        description={t('upToDate')}
+                      />
+                    )}
+                  </PanelPopover>
+                </div>
+              </div>
+            </header>
+
+            <div className="workbench">
+              <aside className="sidebar">
                 <Menu
-                  side="top"
                   align="start"
                   trigger={
-                    <button className="profile" aria-label="Alex Morgan, profile menu">
-                      <Avatar name="Alex Morgan" tone="blue" />
-                      <span className="profile-text">
-                        <strong>Alex Morgan</strong>
-                        <small>Workspace admin</small>
+                    <button className="workspace-switch" aria-label={t('workspaceSelector')}>
+                      <span className="workspace-mark">
+                        <BrandMark />
                       </span>
-                      <ChevronDown className="profile-chevron" size={14} />
+                      <span className="workspace-text">
+                        <strong>{t('workspaceBrand')}</strong>
+                        <small>{t('demoWorkspace')}</small>
+                      </span>
+                      <ChevronsUpDown className="switch-chevron" size={14} />
                     </button>
                   }
                 >
-                  <MenuLabel>Alex Morgan</MenuLabel>
-                  <MenuItem onSelect={() => navigate('settings')}>
-                    <Settings2 size={15} /> Preferences
+                  <MenuLabel>{t('workspaces')}</MenuLabel>
+                  <MenuItem onSelect={() => navigate('overview')}>
+                    <BrandMark className="menu-brand" /> {t('asemanWorkspace')}{' '}
+                    <Check className="ms-auto" size={14} />
                   </MenuItem>
-                  <MenuItem
-                    onSelect={() => setPrefs({ appearance: theme === 'dark' ? 'light' : 'dark' })}
-                  >
-                    {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-                    {theme === 'dark' ? 'Use light appearance' : 'Use dark appearance'}
+                  <MenuItem onSelect={() => navigate('settings')}>
+                    <Settings2 size={15} /> {t('workspacePreferences')}
                   </MenuItem>
                   <MenuItem onSelect={() => setGuide(true)}>
-                    <CircleHelp size={15} /> About Aseman Studio
+                    <CircleHelp size={15} /> {t('aboutWorkspace')}
                   </MenuItem>
                 </Menu>
-              </div>
-            </aside>
-
-            <div className="main-workbench" data-detail={!!selection}>
-              <main className="main-scroll" key={page} tabIndex={-1} aria-label={label}>
-                <Suspense fallback={<PageSkeleton />}>
-                  <motion.div
-                    initial={reduced ? false : { opacity: 0, y: 5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: reduced ? 0 : 0.18, ease: [0.2, 0.7, 0.2, 1] }}
+                <div className="sidebar-scroll">
+                  <p className="nav-label">{t('workspace')}</p>
+                  <nav aria-label={t('workspaceNavigation')}>
+                    {navigation.slice(0, -1).map(navButton)}
+                  </nav>
+                </div>
+                <div className="sidebar-bottom">
+                  <nav aria-label={t('preferences')}>{navButton(navigation[6])}</nav>
+                  <Tip
+                    label={t('sidebarShortcut', {
+                      action: t(prefs.collapsed ? 'expandSidebar' : 'collapseSidebar'),
+                      keys: `${shortcut}+J`
+                    })}
+                    side="right"
+                    enabled={prefs.collapsed}
                   >
-                    {renderPage()}
-                  </motion.div>
-                </Suspense>
-              </main>
-              <AnimatePresence>
-                {selection && (
-                  <Detail
-                    key="detail"
-                    selection={selection}
-                    close={closeDetail}
-                    change={setSelection}
-                  />
-                )}
-              </AnimatePresence>
+                    <button
+                      className="nav-item collapse-button"
+                      aria-label={t(prefs.collapsed ? 'expandSidebar' : 'collapseSidebar')}
+                      onClick={() => setPrefs({ collapsed: !prefs.collapsed })}
+                    >
+                      {prefs.collapsed ? (
+                        <PanelLeftOpen className="mirror-rtl" size={17} />
+                      ) : (
+                        <PanelLeftClose className="mirror-rtl" size={17} />
+                      )}
+                      <span>{t('collapseSidebar')}</span>
+                    </button>
+                  </Tip>
+                  <Menu
+                    side="top"
+                    align="start"
+                    trigger={
+                      <button className="profile" aria-label={t('profileMenu')}>
+                        <Avatar name={t('agent')} tone="blue" />
+                        <span className="profile-text">
+                          <strong>{t('agent')}</strong>
+                          <small>{t('workspaceAdmin')}</small>
+                        </span>
+                        <ChevronDown className="profile-chevron" size={14} />
+                      </button>
+                    }
+                  >
+                    <MenuLabel>{t('agent')}</MenuLabel>
+                    <MenuItem onSelect={() => navigate('settings')}>
+                      <Settings2 size={15} /> {t('preferences')}
+                    </MenuItem>
+                    <MenuItem
+                      onSelect={() => setPrefs({ appearance: theme === 'dark' ? 'light' : 'dark' })}
+                    >
+                      {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+                      {t(theme === 'dark' ? 'useLight' : 'useDark')}
+                    </MenuItem>
+                    <MenuItem onSelect={() => setGuide(true)}>
+                      <CircleHelp size={15} /> {t('about')}
+                    </MenuItem>
+                  </Menu>
+                </div>
+              </aside>
+
+              <div className="main-workbench" data-detail={!!selection}>
+                <main className="main-scroll" key={page} tabIndex={-1} aria-label={label}>
+                  <Suspense fallback={<PageSkeleton />}>
+                    <motion.div
+                      initial={reduced ? false : { opacity: 0, y: 5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: reduced ? 0 : 0.18, ease: [0.2, 0.7, 0.2, 1] }}
+                    >
+                      {renderPage()}
+                    </motion.div>
+                  </Suspense>
+                </main>
+                <AnimatePresence>
+                  {selection && (
+                    <Detail
+                      key="detail"
+                      selection={selection}
+                      close={closeDetail}
+                      change={setSelection}
+                    />
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </div>
-        </div>
 
-        <Modal
-          open={commandOpen}
-          onOpenChange={commandChange}
-          title="Search workspace"
-          description="Search pages, customers, and conversations."
-          className="command-dialog"
-          hideHeading
-          onCloseAutoFocus={(event) => {
-            if (selection) event.preventDefault()
-            else document.getElementById('workspace-search')?.focus({ preventScroll: true })
-          }}
-        >
-          <Command loop label="Workspace search">
-            <div className="command-input">
-              <Search size={19} />
-              <Command.Input
-                autoFocus
-                value={commandQuery}
-                onValueChange={setCommandQuery}
-                placeholder="Search pages, people, and conversations…"
-              />
-              <kbd>Esc</kbd>
-            </div>
-            <Command.List className="command-list">
-              <Command.Empty>No results. Try a name, company, or subject.</Command.Empty>
-              <Command.Group heading="Go to">
-                {navigation.map(({ id, label: title, icon: Icon }, index) => (
-                  <Command.Item
-                    key={id}
-                    value={`page ${title}`}
-                    onSelect={() => {
-                      commandChange(false)
-                      navigate(id)
-                    }}
-                  >
-                    <Icon size={16} />
-                    <span>{title}</span>
-                    <kbd>
-                      {shortcut} {index + 1}
-                    </kbd>
-                  </Command.Item>
-                ))}
-              </Command.Group>
-              <Command.Group heading="Customers">
-                {(commandQuery.trim() ? customers : customers.slice(0, 3)).map((customer) => (
-                  <Command.Item
-                    key={customer.id}
-                    value={`${customer.name} ${customer.company} ${customer.email}`}
-                    onSelect={() => {
-                      commandChange(false)
-                      setPage('customers')
-                      showDetail({ kind: 'customer', customer })
-                    }}
-                  >
-                    <Avatar name={customer.name} tone={customer.tone} size="small" />
-                    <span>{customer.name}</span>
-                    <small>{customer.company}</small>
-                  </Command.Item>
-                ))}
-              </Command.Group>
-              {!!commandQuery.trim() && (
-                <Command.Group heading="Conversations">
-                  {calls.map((call) => (
+          <Modal
+            open={commandOpen}
+            onOpenChange={commandChange}
+            title={t('searchWorkspace')}
+            description={t('searchDescription')}
+            className="command-dialog"
+            hideHeading
+            onCloseAutoFocus={(event) => {
+              if (selection) event.preventDefault()
+              else document.getElementById('workspace-search')?.focus({ preventScroll: true })
+            }}
+          >
+            <Command loop label={t('workspaceSearch')} dir={direction} filter={filterCommands}>
+              <div className="command-input">
+                <Search size={19} />
+                <Command.Input
+                  autoFocus
+                  value={commandQuery}
+                  onValueChange={setCommandQuery}
+                  dir="auto"
+                  placeholder={t('searchPlaceholder')}
+                />
+                <kbd>Esc</kbd>
+              </div>
+              <Command.List className="command-list">
+                <Command.Empty>{t('searchEmpty')}</Command.Empty>
+                <Command.Group heading={t('goTo')}>
+                  {navigation.map(({ id, icon: Icon }, index) => (
                     <Command.Item
-                      key={call.id}
-                      value={`${call.subject} ${call.customer.name} ${call.customer.company} ${call.id}`}
+                      key={id}
+                      value={`${t(id)} ${id}`}
                       onSelect={() => {
                         commandChange(false)
-                        openCall(call, 'conversations')
+                        navigate(id)
                       }}
                     >
-                      {call.channel === 'Phone' ? <Phone size={15} /> : <Mail size={15} />}
-                      <span>{call.subject}</span>
-                      <small>{call.customer.company}</small>
+                      <Icon size={16} />
+                      <span>{t(id)}</span>
+                      <kbd>
+                        {shortcut} {index + 1}
+                      </kbd>
                     </Command.Item>
                   ))}
                 </Command.Group>
-              )}
-            </Command.List>
-            <div className="command-footer">
-              <span>
-                <kbd>↑</kbd>
-                <kbd>↓</kbd> Navigate
-              </span>
-              <span>
-                <kbd>
-                  <CornerDownLeft size={12} />
-                </kbd>{' '}
-                Open
-              </span>
-            </div>
-          </Command>
-        </Modal>
+                <Command.Group heading={t('customers')}>
+                  {(commandQuery.trim() ? customers : customers.slice(0, 3)).map((customer) => {
+                    const display = displayCustomer(customer, language)
+                    return (
+                      <Command.Item
+                        key={customer.id}
+                        value={`${display.name} ${display.company} ${customer.email}`}
+                        keywords={[customer.name, customer.company]}
+                        onSelect={() => {
+                          commandChange(false)
+                          setPage('customers')
+                          showDetail({ kind: 'customer', customer })
+                        }}
+                      >
+                        <Avatar name={display.name} tone={customer.tone} size="small" />
+                        <span>{display.name}</span>
+                        <small>{display.company}</small>
+                      </Command.Item>
+                    )
+                  })}
+                </Command.Group>
+                {!!commandQuery.trim() && (
+                  <Command.Group heading={t('conversations')}>
+                    {calls.map((call) => {
+                      const display = displayCall(call, language)
+                      return (
+                        <Command.Item
+                          key={call.id}
+                          value={`${display.subject} ${display.customer.name} ${display.customer.company} ${call.id}`}
+                          keywords={[call.subject, call.customer.name, call.customer.company]}
+                          onSelect={() => {
+                            commandChange(false)
+                            openCall(call, 'conversations')
+                          }}
+                        >
+                          {call.channel === 'Phone' ? <Phone size={15} /> : <Mail size={15} />}
+                          <span>{display.subject}</span>
+                          <small>{display.customer.company}</small>
+                        </Command.Item>
+                      )
+                    })}
+                  </Command.Group>
+                )}
+              </Command.List>
+              <div className="command-footer">
+                <span>
+                  <kbd>↑</kbd>
+                  <kbd>↓</kbd> {t('navigate')}
+                </span>
+                <span>
+                  <kbd>
+                    <CornerDownLeft size={12} />
+                  </kbd>{' '}
+                  {t('open')}
+                </span>
+              </div>
+            </Command>
+          </Modal>
 
-        <Modal
-          open={guide}
-          onOpenChange={setGuide}
-          title="About Aseman Studio"
-          description="Explore a sample CRM and conversation workspace."
-          className="about-dialog"
-        >
-          <div className="about-body">
-            <span className="workspace-mark">
-              <BrandMark />
-            </span>
-            <p>
-              This workspace uses fictional contacts, call history, and prepared AI examples.
-              Recordings use a simulated playback control.
-            </p>
-          </div>
-          <div className="dialog-actions">
-            <Button variant="default" onClick={() => setGuide(false)}>
-              Back to workspace <ArrowRight size={15} />
-            </Button>
-          </div>
-        </Modal>
-        <Toaster
-          theme={theme}
-          position="bottom-right"
-          closeButton
-          toastOptions={{ className: 'studio-toast' }}
-        />
-      </Tooltip.Provider>
+          <Modal
+            open={guide}
+            onOpenChange={setGuide}
+            title={t('about')}
+            description={t('aboutDescription')}
+            className="about-dialog"
+          >
+            <div className="about-body">
+              <span className="workspace-mark">
+                <BrandMark />
+              </span>
+              <p>{t('aboutBody')}</p>
+            </div>
+            <div className="dialog-actions">
+              <Button variant="default" onClick={() => setGuide(false)}>
+                {t('backToWorkspace')} <ArrowRight className="mirror-rtl" size={15} />
+              </Button>
+            </div>
+          </Modal>
+          <Toaster
+            theme={theme}
+            dir={direction}
+            position={direction === 'rtl' ? 'bottom-left' : 'bottom-right'}
+            closeButton
+            containerAriaLabel={t('notifications')}
+            toastOptions={{ className: 'studio-toast', closeButtonAriaLabel: t('closeToast') }}
+          />
+        </Tooltip.Provider>
+      </Direction.Provider>
     </MotionConfig>
   )
 }

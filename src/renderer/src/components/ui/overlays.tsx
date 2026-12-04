@@ -3,6 +3,7 @@ import { ContextMenu, Dialog, DropdownMenu, Popover, Tooltip } from 'radix-ui'
 import { Check, X } from 'lucide-react'
 import { Button } from './button'
 import { cn } from '@/lib/utils'
+import { useLocale } from '@/lib/localization'
 
 export function Tip({
   label,
@@ -15,12 +16,19 @@ export function Tip({
   side?: 'top' | 'right' | 'bottom' | 'left'
   enabled?: boolean
 }): React.JSX.Element {
+  const { direction } = useLocale()
   if (!enabled) return children
+  const placement =
+    direction === 'rtl' && side === 'right'
+      ? 'left'
+      : direction === 'rtl' && side === 'left'
+        ? 'right'
+        : side
   return (
     <Tooltip.Root>
       <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content className="tooltip" side={side} sideOffset={7}>
+        <Tooltip.Content className="tooltip" side={placement} sideOffset={7}>
           {label}
         </Tooltip.Content>
       </Tooltip.Portal>
@@ -69,7 +77,7 @@ export function ChoiceMenu<T extends string>({
   trigger
 }: {
   value: T
-  options: readonly { value: T; label: string }[]
+  options: readonly { value: T; label: string; lang?: string }[]
   onChange: (value: T) => void
   trigger: ReactElement
 }): React.JSX.Element {
@@ -82,7 +90,7 @@ export function ChoiceMenu<T extends string>({
             className="menu-item menu-radio"
             value={option.value}
           >
-            {option.label}
+            <span lang={option.lang}>{option.label}</span>
             <DropdownMenu.ItemIndicator>
               <Check size={14} />
             </DropdownMenu.ItemIndicator>
@@ -154,6 +162,7 @@ export function Modal({
   hideHeading?: boolean
   onCloseAutoFocus?: ComponentProps<typeof Dialog.Content>['onCloseAutoFocus']
 }): React.JSX.Element {
+  const { t } = useLocale()
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -173,7 +182,7 @@ export function Modal({
                 variant="ghost"
                 size="icon"
                 className="dialog-close"
-                aria-label="Close dialog"
+                aria-label={t('closeDialog')}
               >
                 <X size={17} />
               </Button>

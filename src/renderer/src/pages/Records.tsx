@@ -26,55 +26,61 @@ import { RowMenu } from '@/components/ui/overlays'
 import {
   calls,
   customers,
-  formatDuration,
+  displayCall,
+  displayCustomer,
   includesQuery,
   type Call,
   type Customer
 } from '@/lib/demo'
+import { formatDemoDay, formatDemoTime, formatDuration, useLocale } from '@/lib/localization'
 
 const directions = [
-  { value: 'all', label: 'All directions' },
-  { value: 'Incoming', label: 'Incoming' },
-  { value: 'Outgoing', label: 'Outgoing' }
+  { value: 'all', label: 'allDirections' },
+  { value: 'Incoming', label: 'incoming' },
+  { value: 'Outgoing', label: 'outgoing' }
 ] as const
 const callStatuses = [
-  { value: 'all', label: 'All statuses' },
-  { value: 'Completed', label: 'Completed' },
-  { value: 'Missed', label: 'Missed' },
-  { value: 'Voicemail', label: 'Voicemail' }
+  { value: 'all', label: 'allStatuses' },
+  { value: 'Completed', label: 'completed' },
+  { value: 'Missed', label: 'missed' },
+  { value: 'Voicemail', label: 'voicemail' }
 ] as const
 const customerStatuses = [
-  { value: 'all', label: 'All statuses' },
-  { value: 'Active', label: 'Active' },
-  { value: 'In onboarding', label: 'In onboarding' },
-  { value: 'At risk', label: 'At risk' },
-  { value: 'Prospect', label: 'Prospect' }
+  { value: 'all', label: 'allStatuses' },
+  { value: 'Active', label: 'active' },
+  { value: 'In onboarding', label: 'inOnboarding' },
+  { value: 'At risk', label: 'atRisk' },
+  { value: 'Prospect', label: 'prospect' }
 ] as const
 const customerSort = [
-  { value: 'recent', label: 'Last contacted' },
-  { value: 'name-up', label: 'Name A–Z' },
-  { value: 'name-down', label: 'Name Z–A' },
-  { value: 'company', label: 'Company A–Z' }
+  { value: 'recent', label: 'lastContacted' },
+  { value: 'name-up', label: 'nameAscending' },
+  { value: 'name-down', label: 'nameDescending' },
+  { value: 'company', label: 'companyAscending' }
 ] as const
 
-function Count({ count, name }: { count: number; name: string }): React.JSX.Element {
+function Count({
+  count,
+  kind
+}: {
+  count: number
+  kind: 'recordCall' | 'recordContact' | 'recordConversation'
+}): React.JSX.Element {
+  const { t } = useLocale()
   return (
     <div className="records-footer">
-      <span>
-        {count} {name}
-        {count === 1 ? '' : 's'}
-      </span>
-      <span>Sample workspace</span>
+      <span>{t(kind, { count })}</span>
+      <span>{t('sampleWorkspace')}</span>
     </div>
   )
 }
 
-async function copy(value: string, label: string): Promise<void> {
+async function copy(value: string, success: string, error: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(value)
-    toast.success(`${label} copied`)
+    toast.success(success)
   } catch {
-    toast.error(`Couldn’t copy ${label.toLowerCase()}`)
+    toast.error(error)
   }
 }
 
@@ -87,18 +93,32 @@ export function CallRecords({
   selected?: string
   open: (call: Call) => void
 }): React.JSX.Element {
+  const { t, language } = useLocale()
   const [query, setQuery] = useState('')
   const [direction, setDirection] = useState<(typeof directions)[number]['value']>('all')
   const [status, setStatus] = useState<(typeof callStatuses)[number]['value']>('all')
   const [channel, setChannel] = useState('all')
   const [oldest, setOldest] = useState(false)
-  const rows = calls.filter(
-    (call) =>
-      (conversations ? channel === 'all' || call.channel === channel : call.channel === 'Phone') &&
-      (direction === 'all' || call.direction === direction) &&
-      (status === 'all' || call.status === status) &&
-      includesQuery(query, call.customer.name, call.customer.company, call.subject, call.id)
-  )
+  const rows = calls
+    .map((call) => ({ call, display: displayCall(call, language) }))
+    .filter(
+      ({ call, display }) =>
+        (conversations
+          ? channel === 'all' || call.channel === channel
+          : call.channel === 'Phone') &&
+        (direction === 'all' || call.direction === direction) &&
+        (status === 'all' || call.status === status) &&
+        includesQuery(
+          query,
+          call.customer.name,
+          call.customer.company,
+          call.subject,
+          call.id,
+          display.customer.name,
+          display.customer.company,
+          display.subject
+        )
+    )
   if (oldest) rows.reverse()
 
   function reset(): void {
@@ -111,23 +131,19 @@ export function CallRecords({
   return (
     <div className="page records-page">
       <PageHeader
-        title={conversations ? 'Conversations' : 'Calls'}
-        description={
-          conversations
-            ? 'Review customer conversations across calls and email.'
-            : 'Review recordings, transcripts, and follow-ups from your call history.'
-        }
+        title={t(conversations ? 'conversations' : 'calls')}
+        description={t(conversations ? 'conversationsDescription' : 'callsDescription')}
       />
       <section
         className="surface records-surface"
-        aria-label={conversations ? 'Conversation history' : 'Call history'}
+        aria-label={t(conversations ? 'conversationHistory' : 'callHistory')}
       >
         {conversations && (
           <Tabs.Root value={channel} onValueChange={setChannel}>
-            <Tabs.List className="record-tabs" aria-label="Conversation channel">
-              <Tabs.Trigger value="all">All conversations</Tabs.Trigger>
-              <Tabs.Trigger value="Phone">Calls</Tabs.Trigger>
-              <Tabs.Trigger value="Email">Email</Tabs.Trigger>
+            <Tabs.List className="record-tabs" aria-label={t('conversationChannel')}>
+              <Tabs.Trigger value="all">{t('allConversations')}</Tabs.Trigger>
+              <Tabs.Trigger value="Phone">{t('calls')}</Tabs.Trigger>
+              <Tabs.Trigger value="Email">{t('email')}</Tabs.Trigger>
             </Tabs.List>
           </Tabs.Root>
         )}
@@ -135,60 +151,68 @@ export function CallRecords({
           <SearchField
             value={query}
             onChange={setQuery}
-            label={conversations ? 'Search conversations' : 'Search calls'}
+            label={t(conversations ? 'searchConversations' : 'searchCalls')}
           />
           <Filter
             value={direction}
             options={directions}
             onChange={setDirection}
             icon={ListFilter}
-            label="Direction filter"
+            label={t('directionFilter')}
           />
           <Filter
             value={status}
             options={callStatuses}
             onChange={setStatus}
-            label="Call status filter"
+            label={t('callStatusFilter')}
           />
         </div>
         {rows.length ? (
           <table className="records calls-table">
             <thead>
               <tr>
-                <th scope="col">Contact</th>
+                <th scope="col">{t('contact')}</th>
                 <th scope="col" className="record-subject">
-                  Subject
+                  {t('subject')}
                 </th>
                 <th scope="col" aria-sort={oldest ? 'ascending' : 'descending'}>
                   <button className="table-sort" onClick={() => setOldest(!oldest)}>
-                    Date <ArrowDown size={12} className={oldest ? 'flipped' : ''} />
+                    {t('date')} <ArrowDown size={12} className={oldest ? 'flipped' : ''} />
                   </button>
                 </th>
                 <th scope="col" className="record-duration">
-                  Duration
+                  {t('duration')}
                 </th>
-                <th scope="col">Status</th>
+                <th scope="col">{t('status')}</th>
                 <th scope="col" className="record-media">
-                  <span className="sr-only">Recording and analysis</span>
+                  <span className="sr-only">{t('recordingAndAnalysis')}</span>
                 </th>
                 <th scope="col" className="record-open">
-                  <span className="sr-only">Open</span>
+                  <span className="sr-only">{t('open')}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((call) => (
+              {rows.map(({ call, display }) => (
                 <RowMenu
                   key={call.id}
                   actions={[
-                    { label: 'Open details', select: () => open(call) },
+                    { label: t('openDetails'), select: () => open(call) },
                     {
-                      label: 'Copy contact email',
-                      select: () => void copy(call.customer.email, 'Email address')
+                      label: t('copyCustomerEmail'),
+                      select: () =>
+                        void copy(call.customer.email, t('emailCopied'), t('emailCopyFailed'))
                     },
                     {
-                      label: 'Copy conversation ID',
-                      select: () => void copy(call.id.toUpperCase(), 'Conversation ID')
+                      label: t('copyConversationId'),
+                      select: () =>
+                        void copy(
+                          call.id.toUpperCase(),
+                          t('copied', { label: t('conversationId') }),
+                          t('copyFailed', {
+                            label: t('conversationId').toLocaleLowerCase(language)
+                          })
+                        )
                     }
                   ]}
                 >
@@ -201,25 +225,29 @@ export function CallRecords({
                           open(call)
                         }}
                       >
-                        <Avatar name={call.customer.name} tone={call.customer.tone} />
+                        <Avatar name={display.customer.name} tone={call.customer.tone} />
                         <span>
-                          <strong>{call.customer.name}</strong>
-                          <small>{call.customer.company}</small>
+                          <strong>{display.customer.name}</strong>
+                          <small>{display.customer.company}</small>
                         </span>
                       </button>
                     </td>
                     <td className="record-subject">
                       <span className="table-subject">
                         <DirectionIcon call={call} />
-                        {call.subject}
+                        {display.subject}
                       </span>
                     </td>
                     <td className="record-date">
-                      <strong>{call.day}</strong>
-                      <small>{call.time}</small>
+                      <strong>{formatDemoDay(call.day, language)}</strong>
+                      <small>{formatDemoTime(call.time, language)}</small>
                     </td>
                     <td className="record-duration mono">
-                      {call.duration ? formatDuration(call.duration) : '—'}
+                      {call.duration ? (
+                        <bdi dir="ltr">{formatDuration(call.duration, language)}</bdi>
+                      ) : (
+                        '—'
+                      )}
                     </td>
                     <td>
                       <Status>{call.status}</Status>
@@ -227,22 +255,22 @@ export function CallRecords({
                     <td className="record-media">
                       <div>
                         {call.recording && (
-                          <Headphones size={15} aria-label="Recording available" />
+                          <Headphones size={15} aria-label={t('recordingAvailable')} />
                         )}
                         {call.analysis && (
                           <AudioLines
                             size={16}
                             className="media-ai"
-                            aria-label="Sample analysis available"
+                            aria-label={t('sampleAnalysisAvailable')}
                           />
                         )}
                         {!call.recording && !call.analysis && (
-                          <span aria-label="No recording or analysis">—</span>
+                          <span aria-label={t('noRecordingOrAnalysis')}>—</span>
                         )}
                       </div>
                     </td>
                     <td className="record-open">
-                      <ArrowUpRight size={14} />
+                      <ArrowUpRight className="mirror-rtl" size={14} />
                     </td>
                   </tr>
                 </RowMenu>
@@ -252,15 +280,15 @@ export function CallRecords({
         ) : (
           <EmptyState
             icon={SearchX}
-            title="No conversations found"
-            description="Try another search or clear the current filters."
+            title={t('noConversations')}
+            description={t('noConversationsDescription')}
           >
             <Button variant="outline" size="sm" onClick={reset}>
-              Clear filters
+              {t('clearFilters')}
             </Button>
           </EmptyState>
         )}
-        <Count count={rows.length} name={conversations ? 'conversation' : 'call'} />
+        <Count count={rows.length} kind={conversations ? 'recordConversation' : 'recordCall'} />
       </section>
     </div>
   )
@@ -275,44 +303,53 @@ export function Customers({
   open: (customer: Customer) => void
   onGuide: () => void
 }): React.JSX.Element {
+  const { t, language } = useLocale()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<(typeof customerStatuses)[number]['value']>('all')
   const [sort, setSort] = useState<(typeof customerSort)[number]['value']>('recent')
-  const rows = customers.filter(
-    (customer) =>
-      (status === 'all' || status === customer.status) &&
-      includesQuery(query, customer.name, customer.company, customer.email)
-  )
-  if (sort === 'name-up') rows.sort((a, b) => a.name.localeCompare(b.name))
-  if (sort === 'name-down') rows.sort((a, b) => b.name.localeCompare(a.name))
-  if (sort === 'company') rows.sort((a, b) => a.company.localeCompare(b.company))
+  const rows = customers
+    .map((customer) => ({ customer, display: displayCustomer(customer, language) }))
+    .filter(
+      ({ customer, display }) =>
+        (status === 'all' || status === customer.status) &&
+        includesQuery(
+          query,
+          customer.name,
+          customer.company,
+          customer.email,
+          display.name,
+          display.company
+        )
+    )
+  const collator = new Intl.Collator(language)
+  if (sort === 'name-up') rows.sort((a, b) => collator.compare(a.display.name, b.display.name))
+  if (sort === 'name-down') rows.sort((a, b) => collator.compare(b.display.name, a.display.name))
+  if (sort === 'company')
+    rows.sort((a, b) => collator.compare(a.display.company, b.display.company))
 
   return (
     <div className="page records-page">
-      <PageHeader
-        title="Customers"
-        description="Find contacts and see where each relationship stands."
-      >
+      <PageHeader title={t('customers')} description={t('customersDescription')}>
         <Button variant="outline" size="sm" onClick={onGuide}>
-          <CircleHelp size={15} /> About this workspace
+          <CircleHelp size={15} /> {t('aboutWorkspace')}
         </Button>
       </PageHeader>
-      <section className="surface records-surface" aria-label="Customer directory">
+      <section className="surface records-surface" aria-label={t('customerDirectory')}>
         <div className="record-toolbar">
-          <SearchField value={query} onChange={setQuery} label="Search customers" />
+          <SearchField value={query} onChange={setQuery} label={t('searchCustomers')} />
           <Filter
             value={status}
             options={customerStatuses}
             onChange={setStatus}
             icon={FilterIcon}
-            label="Customer status filter"
+            label={t('customerStatusFilter')}
           />
           <Filter
             value={sort}
             options={customerSort}
             onChange={setSort}
             icon={ArrowDownUp}
-            label="Sort customers"
+            label={t('sortCustomers')}
           />
         </div>
         {rows.length ? (
@@ -325,30 +362,31 @@ export function Customers({
                     sort === 'name-up' ? 'ascending' : sort === 'name-down' ? 'descending' : 'none'
                   }
                 >
-                  Contact
+                  {t('contact')}
                 </th>
                 <th scope="col" className="record-company">
-                  Company
+                  {t('company')}
                 </th>
                 <th scope="col" className="record-email">
-                  Email
+                  {t('email')}
                 </th>
-                <th scope="col">Status</th>
-                <th scope="col">Last contact</th>
+                <th scope="col">{t('status')}</th>
+                <th scope="col">{t('lastContact')}</th>
                 <th scope="col" className="record-open">
-                  <span className="sr-only">Open</span>
+                  <span className="sr-only">{t('open')}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((customer) => (
+              {rows.map(({ customer, display }) => (
                 <RowMenu
                   key={customer.id}
                   actions={[
-                    { label: 'Open contact', select: () => open(customer) },
+                    { label: t('openContact'), select: () => open(customer) },
                     {
-                      label: 'Copy email address',
-                      select: () => void copy(customer.email, 'Email address')
+                      label: t('copyEmail'),
+                      select: () =>
+                        void copy(customer.email, t('emailCopied'), t('emailCopyFailed'))
                     }
                   ]}
                 >
@@ -361,21 +399,23 @@ export function Customers({
                           open(customer)
                         }}
                       >
-                        <Avatar name={customer.name} tone={customer.tone} />
+                        <Avatar name={display.name} tone={customer.tone} />
                         <span>
-                          <strong>{customer.name}</strong>
-                          <small>{customer.role}</small>
+                          <strong>{display.name}</strong>
+                          <small>{display.role}</small>
                         </span>
                       </button>
                     </td>
-                    <td className="record-company">{customer.company}</td>
-                    <td className="record-email">{customer.email}</td>
+                    <td className="record-company">{display.company}</td>
+                    <td className="record-email">
+                      <bdi dir="ltr">{customer.email}</bdi>
+                    </td>
                     <td>
                       <Status>{customer.status}</Status>
                     </td>
-                    <td className="mono">{customer.lastContact}</td>
+                    <td className="mono">{formatDemoDay(customer.lastContact, language)}</td>
                     <td className="record-open">
-                      <ArrowUpRight size={14} />
+                      <ArrowUpRight className="mirror-rtl" size={14} />
                     </td>
                   </tr>
                 </RowMenu>
@@ -385,8 +425,8 @@ export function Customers({
         ) : (
           <EmptyState
             icon={SearchX}
-            title="No customers found"
-            description="Try a different name, company, or status."
+            title={t('noCustomers')}
+            description={t('noCustomersDescription')}
           >
             <Button
               variant="outline"
@@ -396,11 +436,11 @@ export function Customers({
                 setStatus('all')
               }}
             >
-              Clear filters
+              {t('clearFilters')}
             </Button>
           </EmptyState>
         )}
-        <Count count={rows.length} name="contact" />
+        <Count count={rows.length} kind="recordContact" />
       </section>
     </div>
   )

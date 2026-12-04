@@ -1,18 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 
-export const accents = [
-  { value: 'iris', label: 'Iris' },
-  { value: 'blue', label: 'Blue' },
-  { value: 'glacier', label: 'Glacier' },
-  { value: 'jade', label: 'Jade' },
-  { value: 'amber', label: 'Amber' },
-  { value: 'coral', label: 'Coral' },
-  { value: 'orchid', label: 'Orchid' }
-] as const
+export const accents = ['iris', 'blue', 'glacier', 'jade', 'amber', 'coral', 'orchid'] as const
 
 export interface Preferences {
   appearance: 'dark' | 'light' | 'system'
-  accent: (typeof accents)[number]['value']
+  accent: (typeof accents)[number]
   density: 'comfortable' | 'compact'
   collapsed: boolean
   notifications: boolean

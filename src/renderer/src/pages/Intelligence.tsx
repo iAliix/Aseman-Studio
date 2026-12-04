@@ -9,25 +9,39 @@ import {
 } from 'lucide-react'
 import { EmptyState, Filter, PageHeader, SearchField, Status } from '@/components/shared'
 import { Button } from '@/components/ui/button'
-import { calls, includesQuery, insights, type Call, type InsightKind } from '@/lib/demo'
+import {
+  calls,
+  displayCall,
+  displayInsight,
+  includesQuery,
+  insights,
+  statusLabels,
+  type Call,
+  type InsightKind
+} from '@/lib/demo'
+import { formatDemoDay, useLocale } from '@/lib/localization'
 
 const options = [
-  { value: 'all', label: 'All insights' },
-  { value: 'Follow-up', label: 'Follow-ups' },
-  { value: 'Risk', label: 'Needs attention' },
-  { value: 'Summary', label: 'Summaries' }
+  { value: 'all', label: 'allInsights' },
+  { value: 'Follow-up', label: 'followUps' },
+  { value: 'Risk', label: 'needsAttention' },
+  { value: 'Summary', label: 'summaries' }
 ] as const
 const styles = {
-  'Follow-up': { icon: CornerUpRight, tone: 'violet' },
-  Risk: { icon: CircleAlert, tone: 'amber' },
-  Summary: { icon: AudioLines, tone: 'teal' }
+  'Follow-up': { icon: CornerUpRight, tone: 'violet', label: 'followUp' },
+  Risk: { icon: CircleAlert, tone: 'amber', label: 'risk' },
+  Summary: { icon: AudioLines, tone: 'teal', label: 'summary' }
 }
 
 export function Intelligence({ open }: { open: (call: Call) => void }): React.JSX.Element {
+  const { t, language } = useLocale()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<InsightKind | 'all'>('all')
-  const rows = insights.flatMap((insight) => {
-    const call = calls.find((record) => record.id === insight.callId)
+  const rows = insights.flatMap((source) => {
+    const call = calls.find((record) => record.id === source.callId)
+    if (!call) return []
+    const display = displayCall(call, language)
+    const insight = displayInsight(source, language)
     if (
       !call?.analysis ||
       (filter !== 'all' && filter !== insight.kind) ||
@@ -37,36 +51,38 @@ export function Intelligence({ open }: { open: (call: Call) => void }): React.JS
         insight.description,
         call.customer.company,
         call.customer.name,
-        call.analysis.sentiment
+        call.analysis.sentiment,
+        display.customer.company,
+        display.customer.name,
+        t(statusLabels[call.analysis.sentiment]),
+        source.title,
+        source.description
       )
     )
       return []
-    return [{ insight, call, analysis: call.analysis }]
+    return display.analysis ? [{ insight, call, display, analysis: display.analysis }] : []
   })
 
   return (
     <div className="page intelligence-page">
-      <PageHeader
-        title="AI Intelligence"
-        description="Review conversation summaries, customer sentiment, and follow-ups."
-      >
+      <PageHeader title={t('intelligence')} description={t('intelligenceDescription')}>
         <span className="sample-label">
-          <AudioLines size={14} /> Sample AI analysis
+          <AudioLines size={14} /> {t('sampleAI')}
         </span>
       </PageHeader>
       <div className="intelligence-toolbar">
-        <SearchField value={query} onChange={setQuery} label="Search insights" />
+        <SearchField value={query} onChange={setQuery} label={t('searchInsights')} />
         <Filter
           value={filter}
           options={options}
           onChange={setFilter}
           icon={ListFilter}
-          label="Insight type"
+          label={t('insightType')}
         />
       </div>
       {rows.length ? (
-        <section className="surface intelligence-feed" aria-label="Conversation insights">
-          {rows.map(({ insight, call, analysis }) => {
+        <section className="surface intelligence-feed" aria-label={t('conversationInsights')}>
+          {rows.map(({ insight, call, display, analysis }) => {
             const { icon: Icon, tone } = styles[insight.kind]
             return (
               <article className="insight-entry" key={insight.id}>
@@ -75,14 +91,14 @@ export function Intelligence({ open }: { open: (call: Call) => void }): React.JS
                 </span>
                 <div className="entry-body">
                   <div className="entry-meta">
-                    <span>{insight.kind}</span>
-                    <span>{call.customer.company}</span>
-                    <span>{call.day}</span>
+                    <span>{t(styles[insight.kind].label)}</span>
+                    <span>{display.customer.company}</span>
+                    <span>{formatDemoDay(call.day, language)}</span>
                   </div>
                   <h2>{insight.title}</h2>
                   <p>{analysis.summary}</p>
                   <div className="entry-action">
-                    <CornerUpRight size={14} />
+                    <CornerUpRight className="mirror-rtl" size={14} />
                     <span>{analysis.action}</span>
                   </div>
                 </div>
@@ -94,7 +110,7 @@ export function Intelligence({ open }: { open: (call: Call) => void }): React.JS
                     className="text-action"
                     onClick={() => open(call)}
                   >
-                    Open conversation <ArrowRight size={14} />
+                    {t('openConversation')} <ArrowRight className="mirror-rtl" size={14} />
                   </Button>
                 </div>
               </article>
@@ -105,8 +121,8 @@ export function Intelligence({ open }: { open: (call: Call) => void }): React.JS
         <section className="surface">
           <EmptyState
             icon={SearchX}
-            title="No matching insights"
-            description="Search by customer, company, or sentiment."
+            title={t('noInsights')}
+            description={t('noInsightsDescription')}
           >
             <Button
               variant="outline"
@@ -116,7 +132,7 @@ export function Intelligence({ open }: { open: (call: Call) => void }): React.JS
                 setFilter('all')
               }}
             >
-              Clear filters
+              {t('clearFilters')}
             </Button>
           </EmptyState>
         </section>

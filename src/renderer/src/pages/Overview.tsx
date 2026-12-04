@@ -27,27 +27,44 @@ import {
 } from 'recharts'
 import { Avatar, DirectionIcon, Filter, PageHeader } from '@/components/shared'
 import { Button } from '@/components/ui/button'
-import { calls, formatDuration, insights, tasks, type Call, type Page } from '@/lib/demo'
+import {
+  calls,
+  displayCall,
+  displayInsight,
+  displayTask,
+  insights,
+  tasks,
+  type Call,
+  type Page
+} from '@/lib/demo'
+import {
+  dateFormatter,
+  demoDate,
+  formatDemoDay,
+  formatDuration,
+  formatNumber,
+  useLocale,
+  type Language
+} from '@/lib/localization'
 
 const ranges = [
-  { value: 'week', label: 'Last 7 days' },
-  { value: 'fortnight', label: 'Last 14 days' },
-  { value: 'month', label: 'Last 30 days' }
+  { value: 'week', label: 'last7' },
+  { value: 'fortnight', label: 'last14' },
+  { value: 'month', label: 'last30' }
 ] as const
 type Range = (typeof ranges)[number]['value']
 
 const series = {
   week: {
-    days: ['Tue 12', 'Wed 13', 'Thu 14', 'Fri 15', 'Sat 16', 'Sun 17', 'Mon 18'],
+    days: ['May 12', 'May 13', 'May 14', 'May 15', 'May 16', 'May 17', 'May 18'],
     inbound: [76, 110, 97, 147, 103, 134, 181],
     outbound: [45, 59, 49, 74, 62, 86, 118],
     new: [8, 12, 10, 15, 11, 14, 14],
     returning: [13, 17, 15, 22, 18, 19, 24],
-    date: 'May 12–18, 2026',
-    growth: '12.8%',
-    newGrowth: '8.4%',
-    avg: '6m 42s',
-    missed: '4.3%'
+    growth: 0.128,
+    newGrowth: 0.084,
+    avg: 402,
+    missed: 0.043
   },
   fortnight: {
     days: ['May 5', 'May 7', 'May 9', 'May 11', 'May 13', 'May 15', 'May 18'],
@@ -55,11 +72,10 @@ const series = {
     outbound: [91, 123, 108, 132, 104, 123, 266],
     new: [12, 20, 15, 19, 21, 25, 39],
     returning: [22, 26, 19, 30, 30, 38, 61],
-    date: 'May 5–18, 2026',
-    growth: '10.5%',
-    newGrowth: '7.1%',
-    avg: '6m 34s',
-    missed: '4.9%'
+    growth: 0.105,
+    newGrowth: 0.071,
+    avg: 394,
+    missed: 0.049
   },
   month: {
     days: ['Apr 19', 'Apr 24', 'Apr 29', 'May 4', 'May 9', 'May 14', 'May 18'],
@@ -67,30 +83,30 @@ const series = {
     outbound: [219, 240, 216, 304, 332, 363, 365],
     new: [32, 38, 30, 50, 45, 55, 54],
     returning: [48, 62, 59, 73, 72, 81, 83],
-    date: 'April 19–May 18, 2026',
-    growth: '14.2%',
-    newGrowth: '9.8%',
-    avg: '6m 38s',
-    missed: '5.1%'
+    growth: 0.142,
+    newGrowth: 0.098,
+    avg: 398,
+    missed: 0.051
   }
 }
 
-const number = new Intl.NumberFormat('en-US')
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0)
 const tick = { fill: 'var(--muted-foreground)', fontSize: 11 }
 
 function ChartTip({
   active,
   label,
-  payload
+  payload,
+  language
 }: {
+  language: Language
   active?: boolean
   label?: React.ReactNode
   payload?: readonly { name?: string; value?: unknown; color?: string }[]
 }): React.JSX.Element | null {
   if (!active || !payload?.length) return null
   return (
-    <div className="chart-tooltip">
+    <div className="chart-tooltip" dir={language === 'fa' ? 'rtl' : 'ltr'}>
       <strong>{label}</strong>
       {payload.map((point) => (
         <div key={point.name}>
@@ -98,7 +114,7 @@ function ChartTip({
             <i style={{ background: point.color }} />
             {point.name}
           </span>
-          <b>{String(point.value)}</b>
+          <b>{formatNumber(Number(point.value), language)}</b>
         </div>
       ))}
     </div>
@@ -131,41 +147,58 @@ export function Overview({
   completed: string[]
   toggleTask: (id: string) => void
 }): React.JSX.Element {
+  const { t, language } = useLocale()
+  const number = new Intl.NumberFormat(language)
+  const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1 })
   const [range, setRange] = useState<Range>('week')
   const fill = useId()
   const reduced = useReducedMotion()
   const values = series[range]
   const points = values.days.map((day, i) => ({
-    day,
+    day: demoDate(day).getTime(),
     inbound: values.inbound[i],
     outbound: values.outbound[i],
     new: values.new[i],
     returning: values.returning[i]
   }))
+  const dates = dateFormatter(language, { month: 'long', day: 'numeric', year: 'numeric' })
+  const day = dateFormatter(language, { day: 'numeric' })
+  const weekday = dateFormatter(language, { weekday: 'short' })
+  const monthDay = dateFormatter(language, { month: 'short', day: 'numeric' })
+  const tickLabel = (timestamp: number): string =>
+    range === 'week'
+      ? `${weekday.format(timestamp)} ${day.format(timestamp)}`
+      : monthDay.format(timestamp)
   const inbound = sum(values.inbound)
   const outbound = sum(values.outbound)
   const newCustomers = sum(values.new)
   const returning = sum(values.returning)
   const metrics = [
     {
-      label: 'Total calls',
+      id: 'totalCalls',
       value: number.format(inbound + outbound),
-      delta: values.growth,
+      delta: percent.format(values.growth),
       icon: Phone,
       tone: 'violet'
     },
     {
-      label: 'New customers',
+      id: 'newCustomers',
       value: number.format(newCustomers),
-      delta: values.newGrowth,
+      delta: percent.format(values.newGrowth),
       icon: UsersRound,
       tone: 'teal'
     },
-    { label: 'Avg. call duration', value: values.avg, delta: '18s', icon: Clock3, tone: 'blue' },
     {
-      label: 'Missed call rate',
-      value: values.missed,
-      delta: '0.6 pp',
+      id: 'averageDuration',
+      value: `${t('shortMinutes', { count: Math.floor(values.avg / 60) })} ${t('shortSeconds', { count: values.avg % 60 })}`,
+      delta: t('shortSeconds', { count: 18 }),
+      icon: Clock3,
+      tone: 'blue'
+    },
+    {
+      id: 'missedRate',
+      value: percent.format(values.missed),
+      delta: t('percentagePoints', { value: 0.6 }),
       icon: Headphones,
       tone: 'amber',
       down: true
@@ -175,30 +208,26 @@ export function Overview({
   return (
     <div className="page overview-page">
       <PageHeader
-        title={analytics ? 'Analytics' : 'Overview'}
-        description={
-          analytics
-            ? 'Explore call volume and customer engagement.'
-            : 'Call activity, customer engagement, and what needs your attention.'
-        }
+        title={t(analytics ? 'analytics' : 'overview')}
+        description={t(analytics ? 'analyticsDescription' : 'overviewDescription')}
       >
-        <span className="date-text">{values.date}</span>
+        <span className="date-text">{dates.formatRange(points[0].day, points.at(-1)!.day)}</span>
         <Filter
           value={range}
           options={ranges}
           onChange={setRange}
           icon={CalendarDays}
-          label="Date range"
+          label={t('dateRange')}
         />
       </PageHeader>
-      <section className="metrics surface" aria-label="Key metrics">
-        {metrics.map(({ label, value, delta, icon: Icon, tone, down }) => (
-          <div className="metric" key={label}>
+      <section className="metrics surface" aria-label={t('keyMetrics')}>
+        {metrics.map(({ id, value, delta, icon: Icon, tone, down }) => (
+          <div className="metric" key={id}>
             <div className="metric-label">
               <span className={`metric-icon tone-${tone}`}>
                 <Icon size={15} />
               </span>
-              {label}
+              {t(id)}
             </div>
             <div className="metric-value">{value}</div>
             <div className="metric-comparison">
@@ -206,7 +235,7 @@ export function Overview({
                 {down ? <ArrowDownRight size={13} /> : <ArrowUpRight size={13} />}
                 {delta}
               </span>
-              <span>vs. prior period</span>
+              <span>{t('previousPeriod')}</span>
             </div>
           </div>
         ))}
@@ -216,17 +245,17 @@ export function Overview({
         <section className="surface chart-card">
           <div className="section-heading">
             <div>
-              <h2>Call activity</h2>
-              <p>Inbound and outbound volume</p>
+              <h2>{t('callActivity')}</h2>
+              <p>{t('callVolume')}</p>
             </div>
             <Legend
               entries={[
-                ['Inbound', 'var(--chart-1)'],
-                ['Outbound', 'var(--chart-2)']
+                [t('inbound'), 'var(--chart-1)'],
+                [t('outbound'), 'var(--chart-2)']
               ]}
             />
           </div>
-          <div className="area-chart" aria-label="Call volume by date">
+          <div className="area-chart" dir="ltr" aria-label={t('callVolumeByDate')}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <AreaChart
                 data={points}
@@ -247,6 +276,7 @@ export function Overview({
                   tick={tick}
                   tickMargin={12}
                   minTickGap={12}
+                  tickFormatter={tickLabel}
                   padding={{ left: 3, right: 3 }}
                 />
                 <YAxis
@@ -254,17 +284,19 @@ export function Overview({
                   tickLine={false}
                   tick={tick}
                   tickCount={5}
+                  tickFormatter={(value: number) => number.format(value)}
                   width={34}
                   allowDecimals={false}
                 />
                 <Tooltip
-                  content={<ChartTip />}
+                  content={<ChartTip language={language} />}
+                  labelFormatter={(value) => dates.format(Number(value))}
                   cursor={{ stroke: 'var(--chart-cursor)', strokeDasharray: '4 4' }}
                 />
                 <Area
                   type="monotone"
                   dataKey="inbound"
-                  name="Inbound"
+                  name={t('inbound')}
                   stroke="var(--chart-1)"
                   strokeWidth={2.2}
                   fill={`url(#${fill})`}
@@ -275,7 +307,7 @@ export function Overview({
                 <Area
                   type="monotone"
                   dataKey="outbound"
-                  name="Outbound"
+                  name={t('outbound')}
                   stroke="var(--chart-2)"
                   strokeWidth={1.7}
                   strokeDasharray="5 4"
@@ -292,16 +324,16 @@ export function Overview({
         <section className="surface chart-card customer-chart">
           <div className="section-heading">
             <div>
-              <h2>Customer activity</h2>
-              <p>New and returning contacts</p>
+              <h2>{t('customerActivity')}</h2>
+              <p>{t('customerActivityDescription')}</p>
             </div>
             <Activity className="section-icon" size={17} />
           </div>
           <div className="customer-chart-top">
             <b>{number.format(newCustomers + returning)}</b>
-            <span>engaged contacts</span>
+            <span>{t('engagedContacts')}</span>
           </div>
-          <div className="bar-chart" aria-label="Engaged contacts by date">
+          <div className="bar-chart" dir="ltr" aria-label={t('engagedByDate')}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <BarChart
                 data={points}
@@ -316,13 +348,17 @@ export function Overview({
                   tickLine={false}
                   tick={tick}
                   tickMargin={8}
-                  tickFormatter={(day: string) => day.split(' ').at(-1) ?? day}
+                  tickFormatter={(value: number) => day.format(value)}
                 />
                 <YAxis hide />
-                <Tooltip content={<ChartTip />} cursor={{ fill: 'var(--hover)' }} />
+                <Tooltip
+                  content={<ChartTip language={language} />}
+                  labelFormatter={(value) => dates.format(Number(value))}
+                  cursor={{ fill: 'var(--hover)' }}
+                />
                 <Bar
                   dataKey="returning"
-                  name="Returning"
+                  name={t('returning')}
                   stackId="customers"
                   fill="var(--chart-3)"
                   isAnimationActive={!reduced}
@@ -330,7 +366,7 @@ export function Overview({
                 />
                 <Bar
                   dataKey="new"
-                  name="New"
+                  name={t('new')}
                   stackId="customers"
                   fill="var(--chart-1)"
                   radius={[3, 3, 0, 0]}
@@ -342,8 +378,8 @@ export function Overview({
           </div>
           <Legend
             entries={[
-              ['New', 'var(--chart-1)'],
-              ['Returning', 'var(--chart-3)']
+              [t('new'), 'var(--chart-1)'],
+              [t('returning'), 'var(--chart-3)']
             ]}
           />
         </section>
@@ -353,8 +389,8 @@ export function Overview({
         <section className="surface analytics-breakdown">
           <div className="section-heading">
             <div>
-              <h2>Call distribution</h2>
-              <p>Share of total calls by direction</p>
+              <h2>{t('callDistribution')}</h2>
+              <p>{t('callDistributionDescription')}</p>
             </div>
           </div>
           <div className="distribution" aria-hidden="true">
@@ -363,10 +399,10 @@ export function Overview({
           </div>
           <div className="distribution-labels">
             <span>
-              <b>{number.format(inbound)}</b> inbound
+              <b>{number.format(inbound)}</b> {t('inboundCountLabel')}
             </span>
             <span>
-              <b>{number.format(outbound)}</b> outbound
+              <b>{number.format(outbound)}</b> {t('outboundCountLabel')}
             </span>
           </div>
         </section>
@@ -376,8 +412,8 @@ export function Overview({
             <section className="surface conversations-card">
               <div className="section-heading">
                 <div>
-                  <h2>Recent conversations</h2>
-                  <p>Latest calls and emails</p>
+                  <h2>{t('recentConversations')}</h2>
+                  <p>{t('recentConversationsDescription')}</p>
                 </div>
                 <Button
                   variant="ghost"
@@ -385,25 +421,36 @@ export function Overview({
                   className="text-action"
                   onClick={() => go('conversations')}
                 >
-                  View all <ArrowRight size={14} />
+                  {t('viewAll')} <ArrowRight className="mirror-rtl" size={14} />
                 </Button>
               </div>
               <div className="conversation-list">
-                {calls.slice(0, 4).map((call) => (
-                  <button className="conversation-row" key={call.id} onClick={() => openCall(call)}>
-                    <Avatar name={call.customer.name} tone={call.customer.tone} />
-                    <span className="conversation-person">
-                      <strong>{call.customer.name}</strong>
-                      <small>{call.customer.company}</small>
-                    </span>
-                    <span className="conversation-subject">{call.subject}</span>
-                    <span className="conversation-time">
-                      <DirectionIcon call={call} />
-                      {call.duration ? formatDuration(call.duration) : 'Email'}
-                    </span>
-                    <ArrowUpRight className="row-arrow" size={14} />
-                  </button>
-                ))}
+                {calls.slice(0, 4).map((call) => {
+                  const display = displayCall(call, language)
+                  return (
+                    <button
+                      className="conversation-row"
+                      key={call.id}
+                      onClick={() => openCall(call)}
+                    >
+                      <Avatar name={display.customer.name} tone={call.customer.tone} />
+                      <span className="conversation-person">
+                        <strong>{display.customer.name}</strong>
+                        <small>{display.customer.company}</small>
+                      </span>
+                      <span className="conversation-subject">{display.subject}</span>
+                      <span className="conversation-time">
+                        <DirectionIcon call={call} />
+                        {call.duration ? (
+                          <bdi dir="ltr">{formatDuration(call.duration, language)}</bdi>
+                        ) : (
+                          t('email')
+                        )}
+                      </span>
+                      <ArrowUpRight className="row-arrow mirror-rtl" size={14} />
+                    </button>
+                  )
+                })}
               </div>
             </section>
 
@@ -414,35 +461,38 @@ export function Overview({
                     <AudioLines size={17} />
                   </span>
                   <div>
-                    <h2>Intelligence brief</h2>
-                    <p>Sample AI insights</p>
+                    <h2>{t('intelligenceBrief')}</h2>
+                    <p>{t('sampleInsights')}</p>
                   </div>
                 </div>
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label="Open AI Intelligence"
+                  aria-label={t('openIntelligence')}
                   onClick={() => go('intelligence')}
                 >
-                  <ArrowUpRight size={17} />
+                  <ArrowUpRight className="mirror-rtl" size={17} />
                 </Button>
               </div>
               <div className="brief-list">
-                {insights.slice(0, 3).map((insight) => (
-                  <button
-                    key={insight.id}
-                    className="brief-row"
-                    onClick={() => openCall(calls.find((call) => call.id === insight.callId)!)}
-                  >
-                    <i
-                      className={`brief-dot ${insight.kind === 'Risk' ? 'risk' : insight.kind === 'Summary' ? 'summary' : ''}`}
-                    />
-                    <span>
-                      <strong>{insight.title}</strong>
-                      <small>{insight.description}</small>
-                    </span>
-                  </button>
-                ))}
+                {insights
+                  .slice(0, 3)
+                  .map((source) => displayInsight(source, language))
+                  .map((insight) => (
+                    <button
+                      key={insight.id}
+                      className="brief-row"
+                      onClick={() => openCall(calls.find((call) => call.id === insight.callId)!)}
+                    >
+                      <i
+                        className={`brief-dot ${insight.kind === 'Risk' ? 'risk' : insight.kind === 'Summary' ? 'summary' : ''}`}
+                      />
+                      <span>
+                        <strong>{insight.title}</strong>
+                        <small>{insight.description}</small>
+                      </span>
+                    </button>
+                  ))}
               </div>
             </section>
           </div>
@@ -450,30 +500,38 @@ export function Overview({
           <section className="surface follow-up-card">
             <div className="section-heading">
               <div>
-                <h2>Follow-ups</h2>
-                <p>{tasks.filter((task) => !completed.includes(task.id)).length} open tasks</p>
+                <h2>{t('followUps')}</h2>
+                <p>
+                  {t('openTasks', {
+                    count: tasks.filter((task) => !completed.includes(task.id)).length
+                  })}
+                </p>
               </div>
               <ArrowDown size={16} className="section-icon" />
             </div>
             <div className="follow-up-list">
-              {tasks.map((task) => (
-                <label
-                  key={task.id}
-                  className={`follow-up-row ${completed.includes(task.id) ? 'done' : ''}`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={completed.includes(task.id)}
-                    onChange={() => toggleTask(task.id)}
-                  />
-                  <span className="task-check">
-                    <Check size={12} />
-                  </span>
-                  <strong>{task.title}</strong>
-                  <span>{task.company}</span>
-                  <small>{task.due}</small>
-                </label>
-              ))}
+              {tasks
+                .map((source) => displayTask(source, language))
+                .map((task) => (
+                  <label
+                    key={task.id}
+                    className={`follow-up-row ${completed.includes(task.id) ? 'done' : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={completed.includes(task.id)}
+                      onChange={() => toggleTask(task.id)}
+                    />
+                    <span className="task-check">
+                      <Check size={12} />
+                    </span>
+                    <strong>{task.title}</strong>
+                    <span>{task.company}</span>
+                    <small>
+                      {task.due === 'Today' ? t('today') : formatDemoDay(task.due, language)}
+                    </small>
+                  </label>
+                ))}
             </div>
           </section>
         </>

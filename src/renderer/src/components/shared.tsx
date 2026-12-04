@@ -9,7 +9,8 @@ import {
 } from 'lucide-react'
 import { Button } from './ui/button'
 import { ChoiceMenu } from './ui/overlays'
-import { type Call, type Tone } from '@/lib/demo'
+import { statusLabels, type Call, type Tone } from '@/lib/demo'
+import { useLocale } from '@/lib/localization'
 
 export function BrandMark({ className }: { className?: string }): React.JSX.Element {
   return (
@@ -79,16 +80,17 @@ export function Filter<T extends string>({
   icon?: LucideIcon
   label?: string
 }): React.JSX.Element {
+  const { t } = useLocale()
   const selected = options.find((option) => option.value === value)
   return (
     <ChoiceMenu
       value={value}
-      options={options}
+      options={options.map((option) => ({ ...option, label: t(option.label) }))}
       onChange={onChange}
       trigger={
         <Button variant="outline" size="sm" aria-label={label}>
           {Icon && <Icon size={15} />}
-          {selected?.label}
+          {selected && t(selected.label)}
           <ChevronDown className="chevron" size={13} />
         </Button>
       }
@@ -110,6 +112,7 @@ export function SearchField({
       <Search size={15} />
       <input
         type="search"
+        dir="auto"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={label}
@@ -143,20 +146,26 @@ export function EmptyState({
 }
 
 export function DirectionIcon({ call }: { call: Call }): React.JSX.Element {
+  const { t } = useLocale()
   if (call.channel === 'Email')
-    return <Mail size={14} className="direction-mail" aria-label="Email" />
+    return <Mail size={14} className="direction-mail" aria-label={t('email')} />
   if (call.direction === 'Incoming')
     return (
       <ArrowDownLeft
         size={15}
-        className={call.status === 'Missed' ? 'direction-missed' : 'direction-in'}
-        aria-label="Incoming call"
+        className={
+          call.status === 'Missed' ? 'direction-missed mirror-rtl' : 'direction-in mirror-rtl'
+        }
+        aria-label={t('incomingCall')}
       />
     )
-  return <ArrowUpRight size={15} className="direction-out" aria-label="Outgoing call" />
+  return (
+    <ArrowUpRight size={15} className="direction-out mirror-rtl" aria-label={t('outgoingCall')} />
+  )
 }
 
-export function Status({ children }: { children: string }): React.JSX.Element {
+export function Status({ children }: { children: keyof typeof statusLabels }): React.JSX.Element {
+  const { t } = useLocale()
   const tone = ['Active', 'Completed', 'Positive'].includes(children)
     ? 'teal'
     : ['At risk', 'Needs attention', 'Missed'].includes(children)
@@ -167,7 +176,7 @@ export function Status({ children }: { children: string }): React.JSX.Element {
   return (
     <span className={`status tone-${tone}`}>
       <span />
-      {children}
+      {t(statusLabels[children])}
     </span>
   )
 }
