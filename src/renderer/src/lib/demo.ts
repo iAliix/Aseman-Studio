@@ -8,7 +8,14 @@ import {
 import type { Language } from './localization'
 
 export type Page =
-  'overview' | 'customers' | 'conversations' | 'calls' | 'intelligence' | 'analytics' | 'settings'
+  | 'overview'
+  | 'customers'
+  | 'conversations'
+  | 'calls'
+  | 'intelligence'
+  | 'analytics'
+  | 'settings'
+  | 'products'
 export type Tone = 'violet' | 'teal' | 'blue' | 'amber' | 'rose'
 export type CustomerStatus = 'Active' | 'In onboarding' | 'At risk' | 'Prospect'
 

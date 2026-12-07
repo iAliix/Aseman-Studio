@@ -16,6 +16,7 @@ import {
   Mail,
   MessageSquareText,
   Moon,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Phone,
@@ -69,6 +70,9 @@ const Intelligence = lazy(() =>
 const Settings = lazy(() =>
   import('@/pages/Settings').then((module) => ({ default: module.Settings }))
 )
+const Products = lazy(() =>
+  import('@/pages/Products').then((module) => ({ default: module.Products }))
+)
 
 const navigation = [
   { id: 'overview', icon: LayoutGrid },
@@ -77,7 +81,8 @@ const navigation = [
   { id: 'calls', icon: Phone },
   { id: 'intelligence', icon: AudioLines },
   { id: 'analytics', icon: ChartNoAxesCombined },
-  { id: 'settings', icon: Settings2 }
+  { id: 'settings', icon: Settings2 },
+  { id: 'products', icon: Package }
 ] as const
 
 const filterCommands: typeof defaultFilter = (value, search, keywords = []) => {
@@ -192,7 +197,7 @@ function App(): React.JSX.Element {
     function onKey(event: KeyboardEvent): void {
       if (event.defaultPrevented) return
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
-        const key = /^(Key[A-Z]|Digit[1-7])$/.test(event.code)
+        const key = /^(Key[A-Z]|Digit[1-8])$/.test(event.code)
           ? event.code.slice(-1).toLowerCase()
           : event.key.toLowerCase()
         if (key === 'k') {
@@ -202,7 +207,12 @@ function App(): React.JSX.Element {
         } else if (key === 'j' && !commandOpen && !guide) {
           event.preventDefault()
           setPrefs({ collapsed: !prefs.collapsed })
-        } else if (/^[1-7]$/.test(key) && !commandOpen && !guide) {
+        } else if (
+          /^[1-8]$/.test(key) &&
+          !commandOpen &&
+          !guide &&
+          !document.querySelector('[role="dialog"][data-state="open"]')
+        ) {
           event.preventDefault()
           navigate(navigation[Number(key) - 1].id)
         }
@@ -277,6 +287,8 @@ function App(): React.JSX.Element {
         )
       case 'intelligence':
         return <Intelligence open={openCall} />
+      case 'products':
+        return <Products />
       case 'settings':
         return <Settings prefs={prefs} update={setPrefs} shortcut={shortcut} />
     }
@@ -421,7 +433,7 @@ function App(): React.JSX.Element {
                 <div className="sidebar-scroll">
                   <p className="nav-label">{t('workspace')}</p>
                   <nav aria-label={t('workspaceNavigation')}>
-                    {navigation.slice(0, -1).map(navButton)}
+                    {navigation.filter(({ id }) => id !== 'settings').map(navButton)}
                   </nav>
                 </div>
                 <div className="sidebar-bottom">
@@ -500,6 +512,7 @@ function App(): React.JSX.Element {
                     />
                   )}
                 </AnimatePresence>
+                {page === 'products' && <div id="product-drawer-host" className="contents" />}
               </div>
             </div>
           </div>

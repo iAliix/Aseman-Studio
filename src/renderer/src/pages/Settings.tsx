@@ -202,7 +202,7 @@ export function Settings({
         </div>
         <div className="settings-row">
           <strong>{t('navigateWorkspace')}</strong>
-          <kbd>{shortcut} 1–7</kbd>
+          <kbd>{shortcut} 1–8</kbd>
         </div>
         <div className="settings-row">
           <strong>{t('closePanel')}</strong>
